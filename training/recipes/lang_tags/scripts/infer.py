@@ -22,7 +22,9 @@ def main():
     args = ap.parse_args()
 
     if args.cfg != 1.0:
-        raise SystemExit("this helper expects a CFG-baked student; use recipes/africa/guidance.py for cfg != 1")
+        raise SystemExit(
+            "this helper expects a CFG-baked student; use recipes/africa/guidance.py for cfg != 1"
+        )
 
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     config["weights_path"] = str(args.checkpoint)
@@ -35,9 +37,9 @@ def main():
     runtime_config.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
 
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    model = TTSModel.load_model(
-        config=str(runtime_config), eos_threshold=args.eos_threshold
-    ).to(device)
+    model = TTSModel.load_model(config=str(runtime_config), eos_threshold=args.eos_threshold).to(
+        device
+    )
     state = model.get_state_for_audio_prompt(args.voice)
     prefix = args.tag if args.tag.startswith("<") else f"<lang:{args.tag}>"
     audio = model.generate_audio(state, f"{prefix} {args.text}")

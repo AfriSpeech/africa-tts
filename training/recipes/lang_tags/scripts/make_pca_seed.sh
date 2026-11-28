@@ -36,3 +36,25 @@ cd "$AFRICA_TTS"
   --override "flow_lm.lookup_table.n_bins=$NBINS" \
   "${extra_overrides[@]}" \
   --cov "$COV" --out "$OUT_SEED"
+
+"$PY" - "$OUT_SEED" <<'PY'
+import sys
+
+import torch
+
+seed = torch.load(sys.argv[1], map_location="cpu", weights_only=True)
+state = seed.get("model", seed)
+required = (
+    "conditioner.embed.weight",
+    "out_eos.weight",
+    "flow_net.cond_embed.weight",
+)
+missing = [key for key in required if not any(k.endswith(key) for k in state)]
+if any(k.endswith("z_proj.weight") for k in state):
+    missing.extend(
+        [key for key in ("z_proj.weight",) if not any(k.endswith(key) for k in state)]
+    )
+if missing:
+    raise SystemExit(f"seed is missing required tensors: {missing}")
+print(f"verified seed {sys.argv[1]}")
+PY

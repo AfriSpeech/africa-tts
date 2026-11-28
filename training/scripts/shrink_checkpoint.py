@@ -150,7 +150,7 @@ def slice_channels(src: Tensors, d_student: int) -> Tensors:
     return {k: src[k].index_select(axis, keep) for k, axis in residual_axes(src).items()}
 
 
-def pca_channels(src: Tensors, d_student: int, cov: Tensors) -> Tensors:
+def pca_channels(src: Tensors, dst: Tensors, cov: Tensors) -> Tensors:
     """Narrower d_model along the principal components of the residual stream (as in
     SliceGPT) instead of a subset of its channels.
 
@@ -161,10 +161,12 @@ def pca_channels(src: Tensors, d_student: int, cov: Tensors) -> Tensors:
     d_student - 1 components plus the mean direction, which lands on the student's own
     mean direction. Norm gains are folded into the linears that read them (the student's
     gains are 1, rescaled for the variance the cut keeps) and each norm's bias is refit
-    by least squares on its readers.
+    by least squares on its readers. When the student z width matches the teacher head,
+    z_proj is fitted to reconstruct the teacher's normalized stream.
     """
     f64 = torch.float64
     d = src["out_norm.weight"].shape[0]
+    d_student = dst["out_norm.weight"].shape[0]
     sigma = sum(c.to(f64) for c in cov.values()) / len(cov)
     center = torch.eye(d, dtype=f64) - 1.0 / d
     evals, evecs = torch.linalg.eigh(center @ sigma @ center)
@@ -177,12 +179,12 @@ def pca_channels(src: Tensors, d_student: int, cov: Tensors) -> Tensors:
     reflect = torch.eye(d_student, dtype=f64) - 2 * torch.outer(w, w) / w.dot(w)
     M = basis @ reflect  # (d, d_student)
     to_student = M.T @ center  # applied to everything written into the stream
-
     axes = residual_axes(src)
     out: Tensors = {}
 
     def put(key: str, value: torch.Tensor):
-        out[key] = value.to(src[key].dtype)
+        dtype = src[key].dtype if key in src else src["out_norm.weight"].dtype
+        out[key] = value.to(dtype)
 
     norms = [f"{layer}.{n}" for layer in layer_prefixes(src) for n in ("norm1", "norm2")]
     norms.append("out_norm")
@@ -190,9 +192,19 @@ def pca_channels(src: Tensors, d_student: int, cov: Tensors) -> Tensors:
         f"{layer}.norm1": [f"{layer}.self_attn.in_proj.weight"] for layer in layer_prefixes(src)
     }
     readers.update({f"{layer}.norm2": [f"{layer}.linear1.weight"] for layer in layer_prefixes(src)})
-    readers["out_norm"] = [
-        k for k in ("z_proj.weight", "out_eos.weight", "flow_net.cond_embed.weight") if k in axes
-    ]
+    teacher_z = src["out_eos.weight"].shape[1] if "out_eos.weight" in src else d
+    z_proj = (
+        teacher_z == d and "z_proj.weight" in dst and dst["z_proj.weight"].shape == (d, d_student)
+    )
+    readers["out_norm"] = (
+        ["z_proj.weight"]
+        if z_proj
+        else [
+            k
+            for k in ("z_proj.weight", "out_eos.weight", "flow_net.cond_embed.weight")
+            if k in axes
+        ]
+    )
     norm_keys = {f"{n}.{p}" for n in norms for p in ("weight", "bias")}
     read_keys = {k for ks in readers.values() for k in ks}
     for key, axis in axes.items():
@@ -209,7 +221,9 @@ def pca_channels(src: Tensors, d_student: int, cov: Tensors) -> Tensors:
         scale = (d * kept / d_student) ** 0.5
         weights, targets = [], []
         for key in readers[norm]:
-            reader = src[key].to(f64)
+            reader = (
+                torch.eye(d, dtype=f64) if z_proj and key == "z_proj.weight" else src[key].to(f64)
+            )
             weights.append((reader * gain) @ M * scale)
             targets.append(reader @ bias)
             put(key, weights[-1])
@@ -217,6 +231,21 @@ def pca_channels(src: Tensors, d_student: int, cov: Tensors) -> Tensors:
         put(f"{norm}.weight", torch.ones(d_student, dtype=f64))
         put(f"{norm}.bias", fit[:, 0])
     return out
+
+
+def copy_teacher_heads(src: Tensors, dst: Tensors) -> Tensors:
+    """Copy per-frame heads that keep their shape when the backbone is narrowed."""
+    keys = (
+        "out_eos.weight",
+        "out_eos.bias",
+        "flow_net.cond_embed.weight",
+        "flow_net.cond_embed.bias",
+    )
+    return {
+        key: src[key].clone()
+        for key in keys
+        if key in src and key in dst and src[key].shape == dst[key].shape
+    }
 
 
 def prune_ffn(src: Tensors, dst: Tensors) -> Tensors:
@@ -258,8 +287,8 @@ def shrink_width(src: Tensors, dst: Tensors, head_dim: int, cov: Tensors | None 
 
     Attention heads are narrowed first (narrow_attention), then the residual stream
     (slice_channels, or pca_channels given the residual covariance `cov`), the FFN
-    (prune_ffn) and the text table (low_rank_text_table). Returns the tensors that end
-    up with `dst`'s shapes.
+    (prune_ffn) and the text table (low_rank_text_table). Teacher-compatible heads are
+    copied unchanged. Returns the tensors that end up with `dst`'s shapes.
     """
     state = {**src, **narrow_attention(src, dst, head_dim)}
     d_dst = dst["out_norm.weight"].shape[0]
@@ -267,9 +296,10 @@ def shrink_width(src: Tensors, dst: Tensors, head_dim: int, cov: Tensors | None 
         if cov is None:
             state.update(slice_channels(state, d_dst))
         else:
-            state.update(pca_channels(state, d_dst, cov))
+            state.update(pca_channels(state, dst, cov))
     state.update(prune_ffn(state, dst))
     state.update(low_rank_text_table(state, dst))
+    state.update(copy_teacher_heads(src, dst))
     return {k: v for k, v in state.items() if k in dst and dst[k].shape == v.shape}
 
 

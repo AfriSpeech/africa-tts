@@ -65,8 +65,9 @@ will have that guidance baked into its weights.
 
 ## 5. Distill
 
-Same-width depth distillation is the default and needs no PCA seed because the text table, flow
-head, EOS head, and latent stats copy directly from the teacher:
+Use same-width depth distillation first. It is the released Africa TTS recipe and needs no PCA
+seed because the text table, flow head, EOS head, and latent stats copy directly from the teacher.
+Only the backbone depth changes, so there is no `z_proj` between the student and the teacher heads:
 
 ```bash
 python -m training.train training/recipes/lang_tags/configs/distill_same_width.yaml
@@ -88,8 +89,12 @@ bash training/recipes/lang_tags/scripts/make_pca_seed.sh \
 python -m training.train training/recipes/lang_tags/configs/distill_narrow.yaml
 ```
 
-Keep `flow_lm.z_dim` equal to the teacher's z width so the frozen heads stay compatible. Use
-`text_dropout: 0.0`, `voice_dropout: 0.0`, `distill_cfg_coef: 2.0`, and `sample_cfg_coef: 1.0`.
+Keep `flow_lm.z_dim` equal to the teacher's z width so the teacher heads stay compatible. The seed
+script checks that the generated seed contains the text table, EOS head, flow-conditioning head,
+and `z_proj`. `shrink_checkpoint.py` now fits `z_proj` to reconstruct the teacher residual stream and
+copies teacher-compatible heads unchanged; without those weights the student produces short,
+unintelligible audio even when distillation MSE falls. Use `text_dropout: 0.0`,
+`voice_dropout: 0.0`, `distill_cfg_coef: 2.0`, and `sample_cfg_coef: 1.0`.
 
 ## 6. Optional SFT for very small students
 

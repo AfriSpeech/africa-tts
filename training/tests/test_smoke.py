@@ -379,6 +379,25 @@ def test_narrow_attention_is_exact_for_duplicated_kv_heads():
     torch.testing.assert_close(grouped(x, None), full(x, None))
 
 
+def test_pca_channels_seeds_teacher_compatible_z_proj_and_heads():
+    """A teacher-width z bottleneck reconstructs the stream and keeps the teacher heads."""
+    teacher = tiny_model("lsd").flow_lm
+    student = tiny_model("lsd", dim=16, num_heads=1, z_dim=DIM).flow_lm
+    norms = [f"transformer.layers.{i}.norm{j}" for i in range(2) for j in (1, 2)] + ["out_norm"]
+    cov = {n: torch.eye(DIM, dtype=torch.float64) for n in norms}
+    seeded = shrink_width(teacher.state_dict(), student.state_dict(), head_dim=16, cov=cov)
+    teacher_state = teacher.state_dict()
+    for key in (
+        "out_eos.weight",
+        "out_eos.bias",
+        "flow_net.cond_embed.weight",
+        "flow_net.cond_embed.bias",
+    ):
+        assert torch.equal(seeded[key], teacher_state[key])
+    assert "z_proj.weight" in seeded
+    assert seeded["z_proj.weight"].shape == student.state_dict()["z_proj.weight"].shape
+
+
 @pytest.mark.parametrize("z_dim", [None, 8])
 def test_pca_channels_at_full_width_is_exact(z_dim: int | None):
     """Rotating the residual stream without cutting it leaves the model's function unchanged."""
@@ -388,7 +407,7 @@ def test_pca_channels_at_full_width_is_exact(z_dim: int | None):
     a = torch.randn(len(norms), DIM, DIM, dtype=torch.float64)
     cov = {n: a[i] @ a[i].T for i, n in enumerate(norms)}
     rotated = copy.deepcopy(model)
-    rotated.flow_lm.load_state_dict({**state, **pca_channels(state, DIM, cov)})
+    rotated.flow_lm.load_state_dict({**state, **pca_channels(state, state, cov)})
     losses = []
     for module in (model, rotated):
         torch.manual_seed(0)
