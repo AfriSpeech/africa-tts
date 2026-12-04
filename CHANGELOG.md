@@ -25,6 +25,20 @@ All notable changes to the Africa-TTS inference frontend and tooling.
   plurals). The numeral language follows the host language's country: English in
   anglophone countries, French in francophone ones. No `num2words` dependency.
 
+- **Initialism spelling** (`africa_tts/numbers.py:spell_abbreviations`, wired into
+  `frontend.py`): all-caps initialisms are spelled letter-by-letter with English
+  letter names (`ALPHABET_IPA`) as one continuous IPA chunk - `USA` / `U.S.A` /
+  `U.S.A.` -> ju-ɛs-ej, `U.K` / `U.K.` -> ju-kej, `FAQ` -> ɛf-ej-kju, `CEO`, `BBC`,
+  ... Dotted and undotted forms both work, with or without the trailing stop.
+  **AM/PM** route through the same mapping (`2am` -> ejɛm, `5pm` -> piɛm) for every
+  input spelling (`2am`, `2 am`, `2a.m.`, `2 a.m.`, `2 AM`), and their tokens are
+  marked protected so code-switch lexicon entries can never capture them.
+
+- **Bare units said in full** (`africa_tts/numbers.py`): unit tokens without a
+  number expand to words, case-insensitively - `measured in KM` / `km` ->
+  kilometers, `2 kg` / `2 KG` -> kilograms. 2+ letter units only (a lone `m` or
+  `g` stays a letter), and `am`/`pm` are excluded so "I am" never becomes letters.
+
 - **Punctuation & capitalization restoration** (`africa_tts/punctuation.py`, optional):
   [AfriPunctCap](https://huggingface.co/AfriSpeech/afri-punct-cap) (XLM-R, two heads)
   served from the **INT8-dynamic-quantized ONNX** build on CPU — restores commas,
