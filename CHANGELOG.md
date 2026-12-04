@@ -2,7 +2,7 @@
 
 All notable changes to the Africa-TTS inference frontend and tooling.
 
-## [Unreleased] — Frontend: French code-switching, numbers, punctuation
+## [0.6.0] — Frontend: French code-switching, numbers, punctuation, abbreviations
 
 ### Added
 
