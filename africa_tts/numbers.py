@@ -194,13 +194,13 @@ UNITS = {
     # for these tokens so a French/dictionary entry can't capture them. The
     # surface tokens below map to exact IPA via AMPM_IPA (one continuous chunk,
     # no inter-letter gap).
-    "am": ("ayem", "ayem", "ayem", "ayem"),
-    "pm": ("peyem", "peyem", "peyem", "peyem"),
+    "am": ("am", "am", "am", "am"),
+    "pm": ("pm", "pm", "pm", "pm"),
 }
 
 # exact IPA for the time-abbreviation surface tokens above (single continuous
-# chunk: "six" + "aɪɛm", never "aɪ" + "ɛm" as separate words)
-AMPM_IPA = {"ayem": "aɪɛm", "peyem": "piːɛm"}
+# chunk, never separate letter words): AM = æɛm, PM = piɛm
+AMPM_IPA = {"am": "æɛm", "pm": "piɛm"}
 # compound rate units: their own natural plural forms
 RATE_UNITS = {
     "km/h": ("kilometer per hour", "kilometers per hour", "kilomètre par heure", "kilomètres par heure"),
