@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to the Africa-TTS inference frontend and tooling.
+
+## [Unreleased] — Frontend: French code-switching, numbers, punctuation
+
+### Added
+
+- **French code-switching** (`africa_tts/frontend.py`, `africa_tts/data/codeswitch_fr.tsv.gz`):
+  embedded French words and phrases in African-language text are detected by longest-match
+  phrase lookup and phonemized with espeak-ng French, mirroring the existing English
+  code-switching. Lexicon: 179,433 entries built from
+  [AfriSpeech/africa-nouns](https://huggingface.co/datasets/AfriSpeech/africa-nouns) `all_fr`
+  (frequency-gated: singles ≥ 100, multiword ≥ 100) **union**
+  [wordfreq](https://github.com/rspeer/wordfreq) French (zipf ≥ 3.0) so verb forms and
+  function words (`a promis`, `travaille`) are covered, plus unaccented aliases and
+  number words. Host-region tie-breaking: phrases present in both lexicons resolve in
+  favour of the language tied to the host's country (`FRANCOPHONE_LANGS`, 26 languages
+  derived from the training-manifest countries).
+
+- **Number-to-words** (`africa_tts/numbers.py`): pure-Python expansion of numbers in
+  text — cardinals, ordinals (`21st` → twenty-first, `1er`/`2e` → premier/deuxième),
+  decimals (`3.5` → three point five / trois virgule cinq, locale-aware separators),
+  and units of measurement (`5km`, `2kg`, `90%`, `25°C`, `km/h`, `$`, `€` with correct
+  plurals). The numeral language follows the host language's country: English in
+  anglophone countries, French in francophone ones. No `num2words` dependency.
+
+- **Punctuation & capitalization restoration** (`africa_tts/punctuation.py`, optional):
+  [AfriPunctCap](https://huggingface.co/AfriSpeech/afri-punct-cap) (XLM-R, two heads)
+  served from the **INT8-dynamic-quantized ONNX** build on CPU — restores commas,
+  sentence periods, question marks and capitalization in raw unpunctuated input across
+  African languages. ~10 ms per sentence on CPU, so GPU inference is unaffected.
+  Enable per call: `to_ipa(text, lang, restore_punct=True)`.
+
+### Changed
+
+- `frontend.to_ipa(text, lang)` gains optional keyword arguments (`numbers=True`,
+  `restore_punct=False`) — existing call sites are unchanged.
+- French is now a supported host language (`to_ipa(text, "f")`): per-word espeak-fr,
+  matching how the French training data was phonemized.
+
+### Notes
+
+- Code-switching, numbers and punctuation are **inference-side only**: the released
+  models are untouched, so nothing can regress. The French stretch of a Twi sentence
+  comes out French-accented but approximate — the model was never trained on French.
+- Demo/research scripts and listening samples live under `runs/` (not committed).
