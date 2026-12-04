@@ -21,7 +21,7 @@ from pathlib import Path
 
 from africa_g2p import g2p
 
-from .numbers import normalize_numbers
+from .numbers import normalize_numbers, AMPM_IPA
 
 _DATA_DIR = Path(__file__).resolve().parent / "data"
 _LEXICON_EN = _DATA_DIR / "codeswitch_en.tsv.gz"
@@ -120,7 +120,8 @@ def _convert_codeswitch(text: str, lang: str, lexicon: dict[str, str],
     while i < n:
         if i in bypass:
             lead, core, trail = _PUNCT.match(words[i]).groups()
-            ipa = g2p(core, "eng", output="ipa").replace(" ", "") if core else ""
+            ipa = AMPM_IPA.get(core.lower()) or (
+                g2p(core, "eng", output="ipa").replace(" ", "") if core else "")
             out.append(lead + (ipa or core) + trail)
             i += 1
             continue
@@ -195,7 +196,10 @@ def to_ipa(text: str, lang: str, codeswitch: bool = True,
         words = []
         for w in clean_text.split():
             lead, core, trail = _PUNCT.match(w).groups()
-            ipa = _fr_word_ipa(core) if core else ""
+            if core.lower() in AMPM_IPA:
+                ipa = AMPM_IPA[core.lower()]
+            else:
+                ipa = _fr_word_ipa(core) if core else ""
             words.append(lead + ipa + trail)
         return " ".join(words)
     if lang not in _EN_ALIASES:
@@ -207,6 +211,9 @@ def to_ipa(text: str, lang: str, codeswitch: bool = True,
     words = []
     for w in clean_text.split():
         lead, core, trail = _PUNCT.match(w).groups()
-        ipa = g2p(core, lang, output="ipa").replace(" ", "") if core else ""
+        if core.lower() in AMPM_IPA:
+            ipa = AMPM_IPA[core.lower()]
+        else:
+            ipa = g2p(core, lang, output="ipa").replace(" ", "") if core else ""
         words.append(lead + ipa + trail)
     return " ".join(words)

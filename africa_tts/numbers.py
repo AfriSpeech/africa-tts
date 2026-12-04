@@ -191,10 +191,16 @@ UNITS = {
     "yr": ("year", "years", "an", "ans"),
     # time abbreviations are always read as English letter names ("two A M"),
     # whatever the host language; the frontend bypasses the code-switch lexicon
-    # for these tokens so a French/dictionary entry can't capture them.
-    "am": ("ay em", "ay em", "a m", "a m"),
-    "pm": ("pee em", "pee em", "p m", "p m"),
+    # for these tokens so a French/dictionary entry can't capture them. The
+    # surface tokens below map to exact IPA via AMPM_IPA (one continuous chunk,
+    # no inter-letter gap).
+    "am": ("ayem", "ayem", "ayem", "ayem"),
+    "pm": ("peyem", "peyem", "peyem", "peyem"),
 }
+
+# exact IPA for the time-abbreviation surface tokens above (single continuous
+# chunk: "six" + "aɪɛm", never "aɪ" + "ɛm" as separate words)
+AMPM_IPA = {"ayem": "aɪɛm", "peyem": "piːɛm"}
 # compound rate units: their own natural plural forms
 RATE_UNITS = {
     "km/h": ("kilometer per hour", "kilometers per hour", "kilomètre par heure", "kilomètres par heure"),
