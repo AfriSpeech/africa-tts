@@ -21,7 +21,7 @@ from pathlib import Path
 
 from africa_g2p import g2p
 
-from .numbers import normalize_numbers, AMPM_IPA
+from .numbers import normalize_numbers, spell_abbreviations
 
 _DATA_DIR = Path(__file__).resolve().parent / "data"
 _LEXICON_EN = _DATA_DIR / "codeswitch_en.tsv.gz"
@@ -104,15 +104,17 @@ def _merge_lexicons(lang: str) -> dict[str, str]:
 
 
 def _convert_codeswitch(text: str, lang: str, lexicon: dict[str, str],
-                        bypass: frozenset[int] = frozenset()) -> str:
+                        bypass: frozenset[int] = frozenset(),
+                        ipa_overrides: dict[str, str] | None = None) -> str:
     """Greedy longest-match code-switching: prioritises longer phrases (up to 5 words)
     before shorter individual words. Matched phrases come out in their own
     language's IPA; everything else goes through the host language's G2P.
 
     `bypass`: token indices that skip the lexicon and the host G2P — they are
-    phonemized as English (number-expansion letter names such as the AM/PM in
-    "6am" -> "six ay em", which a French/dictionary entry must not capture).
+    phonemized from `ipa_overrides` (exact IPA from the expansion passes: AM/PM
+    letter names, spelled initialisms), falling back to English letter g2p.
     """
+    overrides = ipa_overrides or {}
     words = text.split()
     out = []
     i = 0
@@ -120,7 +122,7 @@ def _convert_codeswitch(text: str, lang: str, lexicon: dict[str, str],
     while i < n:
         if i in bypass:
             lead, core, trail = _PUNCT.match(words[i]).groups()
-            ipa = AMPM_IPA.get(core.lower()) or (
+            ipa = overrides.get(core.lower()) or (
                 g2p(core, "eng", output="ipa").replace(" ", "") if core else "")
             out.append(lead + (ipa or core) + trail)
             i += 1
@@ -190,14 +192,18 @@ def to_ipa(text: str, lang: str, codeswitch: bool = True,
     if numbers:
         clean_text, protected = normalize_numbers(clean_text, numeral_lang(lang), markers=True)
     else:
-        protected = frozenset()
+        protected = set()
+    # initialisms (USA, FAQ, U.S.A, U.K, ...) -> English letter names; also carries
+    # the AM/PM tokens the number pass uppercased
+    clean_text, prot2, ipa_overrides = spell_abbreviations(clean_text, markers=True)
+    protected = frozenset(protected | prot2)
     if lang in _FR_ALIASES:
         # French host: per-word espeak-fr (same treatment the training data got)
         words = []
         for w in clean_text.split():
             lead, core, trail = _PUNCT.match(w).groups()
-            if core.lower() in AMPM_IPA:
-                ipa = AMPM_IPA[core.lower()]
+            if core.lower() in ipa_overrides:
+                ipa = ipa_overrides[core.lower()]
             else:
                 ipa = _fr_word_ipa(core) if core else ""
             words.append(lead + ipa + trail)
@@ -206,13 +212,15 @@ def to_ipa(text: str, lang: str, codeswitch: bool = True,
         if codeswitch:
             lexicon = _merge_lexicons(lang)
             if lexicon:
-                return _convert_codeswitch(clean_text, lang, lexicon, bypass=frozenset(protected))
+                return _convert_codeswitch(clean_text, lang, lexicon,
+                                           bypass=frozenset(protected),
+                                           ipa_overrides=ipa_overrides)
         return g2p(clean_text, lang, output="ipa")
     words = []
     for w in clean_text.split():
         lead, core, trail = _PUNCT.match(w).groups()
-        if core.lower() in AMPM_IPA:
-            ipa = AMPM_IPA[core.lower()]
+        if core.lower() in ipa_overrides:
+            ipa = ipa_overrides[core.lower()]
         else:
             ipa = g2p(core, lang, output="ipa").replace(" ", "") if core else ""
         words.append(lead + ipa + trail)

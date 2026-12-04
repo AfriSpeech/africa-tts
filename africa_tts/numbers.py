@@ -190,17 +190,62 @@ UNITS = {
     "mo": ("month", "months", "mois", "mois"),
     "yr": ("year", "years", "an", "ans"),
     # time abbreviations are always read as English letter names ("two A M"),
-    # whatever the host language; the frontend bypasses the code-switch lexicon
-    # for these tokens so a French/dictionary entry can't capture them. The
-    # surface tokens below map to exact IPA via AMPM_IPA (one continuous chunk,
-    # no inter-letter gap).
-    "am": ("am", "am", "am", "am"),
-    "pm": ("pm", "pm", "pm", "pm"),
+    # whatever the host language; the frontend routes them through the shared
+    # ALPHABET_IPA spelling (a+m -> ejɛm, p+m -> piɛm), bypassing the
+    # code-switch lexicon so a dictionary entry can't capture them.
+    "am": ("AM", "AM", "AM", "AM"),
+    "pm": ("PM", "PM", "PM", "PM"),
+}
+# time abbreviations need a digit ("6am") and are spelled via ALPHABET_IPA;
+# they are excluded from bare-unit expansion ("I am" must never become letters)
+_TIME_ABBREVS = {"am", "pm"}
+
+# English letter names, for spelling out initialisms (USA, FAQ, CEO, BBC, ...).
+# Chosen for the africa-tts IPA inventory: j, ɛ, tʃ, dʒ, ʌ are all in vocab.
+ALPHABET_IPA = {
+    "a": "ej", "b": "bi", "c": "si", "d": "di", "e": "i", "f": "ɛf",
+    "g": "dʒi", "h": "etʃ", "i": "aj", "j": "dʒej", "k": "kej", "l": "ɛl",
+    "m": "ɛm", "n": "ɛn", "o": "ow", "p": "pi", "q": "kju", "r": "ar",
+    "s": "ɛs", "t": "ti", "u": "ju", "v": "vi", "w": "dʌbəlju", "x": "ɛks",
+    "y": "waj", "z": "zi",
 }
 
-# exact IPA for the time-abbreviation surface tokens above (single continuous
-# chunk, never separate letter words): AM = æɛm, PM = piɛm
-AMPM_IPA = {"am": "æɛm", "pm": "piɛm"}
+_ABBREV = re.compile(r"^[A-Z]{2,}$")            # USA, FAQ, CEO, BBC
+_ABBREV_DOTS = re.compile(r"^([A-Z]\.)+[A-Z]?\.?$")  # U.S.A., U.K.
+
+def spell_abbreviations(text: str, markers: bool = False):
+    """Spell all-caps initialisms (USA, FAQ, CEO, U.S.A., ...) letter-by-letter
+    with English letter names.
+
+    With `markers=True` returns `(text, protected, ipa)` where `protected` is the
+    set of token indices to bypass the code-switch lexicon and `ipa` maps those
+    tokens' lowercase surface to their exact joined IPA (one continuous chunk per
+    abbreviation)."""
+    tokens = text.split()
+    out = []
+    protected = set()
+    ipa_map = {}
+    out_pos = 0
+    for tok in tokens:
+        core = tok.strip(_STRIP)
+        lead = tok[: len(tok) - len(tok.lstrip(_STRIP))]
+        trail = tok[len(lead) + len(core):]
+        bare = core.replace(".", "")
+        is_abbrev = (_ABBREV.match(bare) or _ABBREV_DOTS.match(core)) and len(bare) >= 2
+        if is_abbrev:
+            ipa = "".join(ALPHABET_IPA[ch] for ch in bare.lower())
+            entry = lead + core.lower() + trail
+            ipa_map[core.lower()] = ipa
+            protected.add(out_pos)
+            out.append(entry)
+            out_pos += 1
+        else:
+            out.append(tok)
+            out_pos += len(tok.split())
+    text_out = " ".join(out)
+    if markers:
+        return text_out, protected, ipa_map
+    return text_out
 # compound rate units: their own natural plural forms
 RATE_UNITS = {
     "km/h": ("kilometer per hour", "kilometers per hour", "kilomètre par heure", "kilomètres par heure"),
@@ -355,6 +400,14 @@ def normalize_numbers(text: str, lang: str = "en", markers: bool = False):
             replaced = _ordinal(int(mo.group(1)), "en")
         elif lang == "fr" and (mo := _ORDINAL_FR.match(core)):
             replaced = _ordinal(int(mo.group(1)), "fr")
+        else:
+            # bare unit without a number ("measured in KM"): say it in full.
+            # 2+ letter units only; am/pm need a digit and stay time abbreviations.
+            bare_unit = core.replace(".", "").lower()
+            if len(bare_unit) >= 2 and bare_unit not in _TIME_ABBREVS:
+                uw = _unit_word(bare_unit, lang, True)
+                if uw is not None:
+                    replaced = uw
         entry = f"{lead}{replaced}{trail}" if replaced else tok
         if replaced_is_ampm:
             n_new = len(entry.split())
