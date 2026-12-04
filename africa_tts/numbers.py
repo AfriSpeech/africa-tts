@@ -189,8 +189,11 @@ UNITS = {
     "sec": ("second", "seconds", "seconde", "secondes"),
     "mo": ("month", "months", "mois", "mois"),
     "yr": ("year", "years", "an", "ans"),
-    "am": ("a m", "a m", "a m", "a m"),
-    "pm": ("p m", "p m", "p m", "p m"),
+    # time abbreviations are always read as English letter names ("two A M"),
+    # whatever the host language; the frontend bypasses the code-switch lexicon
+    # for these tokens so a French/dictionary entry can't capture them.
+    "am": ("ay em", "ay em", "a m", "a m"),
+    "pm": ("pee em", "pee em", "p m", "p m"),
 }
 # compound rate units: their own natural plural forms
 RATE_UNITS = {
@@ -274,26 +277,34 @@ def _is_one(num_text: str) -> bool:
         return False
 
 
-def normalize_numbers(text: str, lang: str = "en") -> str:
+def normalize_numbers(text: str, lang: str = "en", markers: bool = False):
     """Replace number expressions (cardinals, ordinals, decimals, units) with words.
 
     `lang` is the numeral language: "en" or "fr" (the host language's country
     language, not the host language itself).
+
+    With `markers=True` returns `(text, protected)` where `protected` is the set of
+    token indices the frontend must phonemize with the numeral language's own
+    phonology, bypassing the code-switch lexicon (currently the am/pm letter names).
     """
     if lang not in ("en", "fr"):
         lang = "en"
+    # normalise time-abbreviation spellings so "2 a.m.", "2AM", "2 am" all hit the
+    # am/pm unit entries below
+    text = re.sub(r"\b(\d+)\s*(?:a\.m\.|am|AM|Am)(?!\w)", r"\1am", text)
+    text = re.sub(r"\b(\d+)\s*(?:p\.m\.|pm|PM|Pm)(?!\w)", r"\1pm", text)
     tokens = text.split()
+    protected = set()
     out = []
+    out_pos = 0  # whitespace-token position in the output stream
     i = 0
     while i < len(tokens):
         tok = tokens[i]
         core = tok.strip(_STRIP)
-        if core != tok:
-            lead, trail = tok[: len(tok) - len(tok.lstrip(_STRIP))], tok[len(tok.rstrip(_STRIP)):] or tok[len(tok) - len(tok[len(tok):][0:0]):]
-        # simpler split: leading/trailing punctuation
         lead = tok[: len(tok) - len(tok.lstrip(_STRIP))]
-        trail = tok[len(tok) - (len(tok) - len(tok.rstrip(_STRIP))):] if False else tok[len(lead) + len(core):]
+        trail = tok[len(lead) + len(core):]
         replaced = None
+        replaced_is_ampm = False
         # number + unit as separate tokens: "5 km"
         consumed_next = False
         m = _NUM_UNIT.match(core)
@@ -320,6 +331,7 @@ def normalize_numbers(text: str, lang: str = "en") -> str:
             unit_word = _unit_word(unit, lang, not _is_one(num))
             if unit_word is not None:
                 replaced = f"{num_text} {unit_word}"
+                replaced_is_ampm = unit.replace(".", "") in ("am", "pm")
                 if consumed_next:
                     i += 1
         elif _OWNERSHIP.match(core):
@@ -337,9 +349,20 @@ def normalize_numbers(text: str, lang: str = "en") -> str:
             replaced = _ordinal(int(mo.group(1)), "en")
         elif lang == "fr" and (mo := _ORDINAL_FR.match(core)):
             replaced = _ordinal(int(mo.group(1)), "fr")
-        out.append(f"{lead}{replaced}{trail}" if replaced else tok)
+        entry = f"{lead}{replaced}{trail}" if replaced else tok
+        if replaced_is_ampm:
+            n_new = len(entry.split())
+            # protect the letter-name words (everything after the number itself)
+            protected.update(range(out_pos + 1, out_pos + n_new))
+            out_pos += n_new
+        else:
+            out_pos += len(entry.split())
+        out.append(entry)
         i += 1
-    return " ".join(out)
+    text_out = " ".join(out)
+    if markers:
+        return text_out, protected
+    return text_out
 
 
 def generated_word_forms(lang: str = "en") -> list[str]:

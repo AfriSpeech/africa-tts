@@ -103,18 +103,30 @@ def _merge_lexicons(lang: str) -> dict[str, str]:
     return merged
 
 
-def _convert_codeswitch(text: str, lang: str, lexicon: dict[str, str]) -> str:
+def _convert_codeswitch(text: str, lang: str, lexicon: dict[str, str],
+                        bypass: frozenset[int] = frozenset()) -> str:
     """Greedy longest-match code-switching: prioritises longer phrases (up to 5 words)
     before shorter individual words. Matched phrases come out in their own
-    language's IPA; everything else goes through the host language's G2P."""
+    language's IPA; everything else goes through the host language's G2P.
+
+    `bypass`: token indices that skip the lexicon and the host G2P — they are
+    phonemized as English (number-expansion letter names such as the AM/PM in
+    "6am" -> "six ay em", which a French/dictionary entry must not capture).
+    """
     words = text.split()
     out = []
     i = 0
     n = len(words)
     while i < n:
+        if i in bypass:
+            lead, core, trail = _PUNCT.match(words[i]).groups()
+            ipa = g2p(core, "eng", output="ipa").replace(" ", "") if core else ""
+            out.append(lead + (ipa or core) + trail)
+            i += 1
+            continue
         matched = False
         for k in (5, 4, 3, 2, 1):
-            if i + k <= n:
+            if i + k <= n and not (set(range(i, i + k)) & bypass):
                 window = words[i:i + k]
                 lead, first_core, _ = _PUNCT.match(window[0]).groups()
                 _, last_core, trail = _PUNCT.match(window[-1]).groups()
@@ -175,7 +187,9 @@ def to_ipa(text: str, lang: str, codeswitch: bool = True,
         from .punctuation import restore_punctuation
         clean_text = restore_punctuation(clean_text)
     if numbers:
-        clean_text = normalize_numbers(clean_text, numeral_lang(lang))
+        clean_text, protected = normalize_numbers(clean_text, numeral_lang(lang), markers=True)
+    else:
+        protected = frozenset()
     if lang in _FR_ALIASES:
         # French host: per-word espeak-fr (same treatment the training data got)
         words = []
@@ -188,7 +202,7 @@ def to_ipa(text: str, lang: str, codeswitch: bool = True,
         if codeswitch:
             lexicon = _merge_lexicons(lang)
             if lexicon:
-                return _convert_codeswitch(clean_text, lang, lexicon)
+                return _convert_codeswitch(clean_text, lang, lexicon, bypass=frozenset(protected))
         return g2p(clean_text, lang, output="ipa")
     words = []
     for w in clean_text.split():
