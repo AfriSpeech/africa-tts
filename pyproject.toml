@@ -1,6 +1,6 @@
 [project]
 name = "africa-tts"
-version = "0.6.0"
+version = "0.6.1"
 description = "Fast, high-fidelity text-to-speech for 92 African languages and English: PyTorch on CPU or GPU"
 readme = "README.md"
 requires-python = ">=3.10,<3.15"
@@ -15,7 +15,7 @@ classifiers = [
 dependencies = [
     # Engine: PyTorch on CPU or GPU (unquantised fp32 quality).
     # 0.3.4: the G2P tables the model was trained with (commit 76b53a8; 0.3.2 predates fixes)
-    "africa-g2p[english]>=0.3.4,<0.4",
+    "africa-g2p[english]>=0.4.0,<0.5",
     "huggingface_hub>=0.30",
     "numpy>=1.24",
     "pocket-tts>=4.0.1,<5",

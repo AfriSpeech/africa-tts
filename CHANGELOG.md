@@ -2,6 +2,14 @@
 
 All notable changes to the Africa-TTS inference frontend and tooling.
 
+## [0.6.1] — Codeswitch engine moved to africa-g2p 0.4.0
+
+- `africa_tts.frontend` now delegates code-switching to **africa-g2p 0.4.0**
+  (French lexicon, host-vocabulary protection, initialism spelling, time
+  abbreviations all live in the G2P library — every africa-g2p consumer
+  inherits them). The bundled lexicon files are removed from this package.
+- Dependency: `africa-g2p[english]>=0.4.0,<0.5`.
+
 ## [0.6.0] — Frontend: French code-switching, numbers, punctuation, abbreviations
 
 ### Added

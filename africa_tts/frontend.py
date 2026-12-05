@@ -20,13 +20,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from africa_g2p import g2p
+from africa_g2p.codeswitch import load_merged_lexicons
 
 from .numbers import normalize_numbers, spell_abbreviations
 
 _DATA_DIR = Path(__file__).resolve().parent / "data"
-_LEXICON_EN = _DATA_DIR / "codeswitch_en.tsv.gz"
-_LEXICON_EN_EXTRA = _DATA_DIR / "codeswitch_en_extra.tsv.gz"
-_LEXICON_FR = _DATA_DIR / "codeswitch_fr.tsv.gz"
 _PUNCT = re.compile(r"^(\W*)(.*?)(\W*)$", re.DOTALL)
 
 # Greek/Cyrillic lookalikes that keyboards and websites (and FLORES) use for African Latin
@@ -64,48 +62,10 @@ def _load_tsv_gz(path: Path) -> dict[str, str]:
     return lexicon
 
 
-@lru_cache(maxsize=2)
-def _load_codeswitch_lexicon() -> dict[str, str]:
-    """The bundled English code-switching lexicon (phrase -> espeak en-us IPA)."""
-    lexicon = _load_tsv_gz(_LEXICON_EN)
-    if not lexicon:
-        try:
-            from africa_g2p.codeswitch import load_codeswitch_dict
-            return load_codeswitch_dict()
-        except ImportError:
-            return {}
-    lexicon.update(_load_tsv_gz(_LEXICON_EN_EXTRA))  # number-word supplement
-    return lexicon
-
-
-@lru_cache(maxsize=1)
-def _load_french_lexicon() -> dict[str, str]:
-    """The bundled French code-switching lexicon (phrase -> espeak fr-fr IPA)."""
-    return _load_tsv_gz(_LEXICON_FR)
-
-
-def _merge_lexicons(lang: str) -> dict[str, str]:
-    """English + French lexicons merged for host `lang`, resolving collisions
-    in favour of the host region's loan language."""
-    en = _load_codeswitch_lexicon()
-    fr = _load_french_lexicon()
-    if not en and not fr:
-        return {}
-    merged = dict(en)
-    if lang in FRANCOPHONE_LANGS or lang in _FR_ALIASES:
-        # French context: French spellings win
-        merged.update(fr)
-        for k, v in en.items():
-            merged.setdefault(k, v)
-    else:
-        for k, v in fr.items():
-            merged.setdefault(k, v)
-    return merged
-
-
 def _convert_codeswitch(text: str, lang: str, lexicon: dict[str, str],
                         bypass: frozenset[int] = frozenset(),
-                        ipa_overrides: dict[str, str] | None = None) -> str:
+                        ipa_overrides: dict[str, str] | None = None,
+                        host_vocab: frozenset[str] = frozenset()) -> str:
     """Greedy longest-match code-switching: prioritises longer phrases (up to 5 words)
     before shorter individual words. Matched phrases come out in their own
     language's IPA; everything else goes through the host language's G2P.
@@ -120,6 +80,14 @@ def _convert_codeswitch(text: str, lang: str, lexicon: dict[str, str],
     i = 0
     n = len(words)
     while i < n:
+        lead0, core0, trail0 = _PUNCT.match(words[i]).groups()
+        if core0 and core0.lower() in host_vocab:
+            # the host language itself uses this word (seen in its training
+            # transcripts): host G2P always wins over any lexicon entry
+            ipa = g2p(core0, lang, output="ipa")
+            out.append(lead0 + ipa + trail0)
+            i += 1
+            continue
         if i in bypass:
             lead, core, trail = _PUNCT.match(words[i]).groups()
             ipa = overrides.get(core.lower()) or (
@@ -210,11 +178,11 @@ def to_ipa(text: str, lang: str, codeswitch: bool = True,
         return " ".join(words)
     if lang not in _EN_ALIASES:
         if codeswitch:
-            lexicon = _merge_lexicons(lang)
-            if lexicon:
-                return _convert_codeswitch(clean_text, lang, lexicon,
-                                           bypass=frozenset(protected),
-                                           ipa_overrides=ipa_overrides)
+            from africa_g2p.codeswitch import convert_codeswitch as _cs
+            return _cs(clean_text, lang, load_merged_lexicons(lang),
+                       lambda w, l: g2p(w, l, output="ipa"),
+                       protected=frozenset(protected),
+                       ipa_overrides=ipa_overrides)
         return g2p(clean_text, lang, output="ipa")
     words = []
     for w in clean_text.split():
