@@ -50,84 +50,6 @@ _FR_ALIASES = {"fr", "fra", "fre", "f"}
 _EN_ALIASES = {"en", "eng", "en-us", "en_us"}
 
 
-def _load_tsv_gz(path: Path) -> dict[str, str]:
-    lexicon = {}
-    if not path.exists():
-        return lexicon
-    with gzip.open(path, "rt", encoding="utf-8") as f:
-        for line in f:
-            p = line.rstrip("\n").split("\t")
-            if len(p) >= 2 and p[0]:
-                lexicon[p[0].lower()] = p[1]
-    return lexicon
-
-
-def _convert_codeswitch(text: str, lang: str, lexicon: dict[str, str],
-                        bypass: frozenset[int] = frozenset(),
-                        ipa_overrides: dict[str, str] | None = None,
-                        host_vocab: frozenset[str] = frozenset()) -> str:
-    """Greedy longest-match code-switching: prioritises longer phrases (up to 5 words)
-    before shorter individual words. Matched phrases come out in their own
-    language's IPA; everything else goes through the host language's G2P.
-
-    `bypass`: token indices that skip the lexicon and the host G2P — they are
-    phonemized from `ipa_overrides` (exact IPA from the expansion passes: AM/PM
-    letter names, spelled initialisms), falling back to English letter g2p.
-    """
-    overrides = ipa_overrides or {}
-    words = text.split()
-    out = []
-    i = 0
-    n = len(words)
-    while i < n:
-        lead0, core0, trail0 = _PUNCT.match(words[i]).groups()
-        if core0 and core0.lower() in host_vocab:
-            # the host language itself uses this word (seen in its training
-            # transcripts): host G2P always wins over any lexicon entry
-            ipa = g2p(core0, lang, output="ipa")
-            out.append(lead0 + ipa + trail0)
-            i += 1
-            continue
-        if i in bypass:
-            lead, core, trail = _PUNCT.match(words[i]).groups()
-            ipa = overrides.get(core.lower()) or (
-                g2p(core, "eng", output="ipa").replace(" ", "") if core else "")
-            out.append(lead + (ipa or core) + trail)
-            i += 1
-            continue
-        matched = False
-        for k in (5, 4, 3, 2, 1):
-            if i + k <= n and not (set(range(i, i + k)) & bypass):
-                window = words[i:i + k]
-                lead, first_core, _ = _PUNCT.match(window[0]).groups()
-                _, last_core, trail = _PUNCT.match(window[-1]).groups()
-                if k == 1:
-                    phrase = first_core.lower()
-                else:
-                    middle = [_PUNCT.match(w).groups()[1].lower() for w in window[1:-1]]
-                    phrase = " ".join([first_core.lower()] + middle + [last_core.lower()])
-
-                if phrase in lexicon:
-                    out.append(lead + lexicon[phrase] + trail)
-                    i += k
-                    matched = True
-                    break
-        if not matched:
-            lead, core, trail = _PUNCT.match(words[i]).groups()
-            if core:
-                ipa = g2p(core, lang, output="ipa")
-                out.append(lead + ipa + trail)
-            else:
-                out.append(words[i])
-            i += 1
-    return " ".join(out)
-
-
-def numeral_lang(lang: str) -> str:
-    """Which language numbers expand into for host `lang`."""
-    return "fr" if (lang in FRANCOPHONE_LANGS or lang in _FR_ALIASES) else "en"
-
-
 @lru_cache(maxsize=1)
 def _fr_backend():
     from phonemizer.backend import EspeakBackend
@@ -139,6 +61,12 @@ def _fr_word_ipa(word: str) -> str:
     out = _fr_backend().phonemize([word], strip=True)[0]
     out = re.sub(r"\((?:en|fr)\)", "", out)
     return re.sub(r"\s+", " ", out).strip()
+
+
+def numeral_lang(lang: str) -> str:
+    """Which language numbers expand into for host `lang`."""
+    from africa_g2p.codeswitch import FRANCOPHONE_LANGS
+    return "fr" if (lang in FRANCOPHONE_LANGS or lang in ("fr", "fra", "fre", "f")) else "en"
 
 
 def to_ipa(text: str, lang: str, codeswitch: bool = True,
