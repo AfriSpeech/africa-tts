@@ -279,7 +279,8 @@ def build_models(args: TrainArgs) -> tuple[TrainableTTS, MimiModel, Config]:
             flow_state = {k: v for k, v in flow_state.items() if not k.startswith("flow_net.")}
             missing, unexpected = flow_lm.load_state_dict(flow_state, strict=False)
             assert not unexpected, unexpected
-            assert all(k.startswith("flow_net.") for k in missing), missing
+            # reset_text_embedding drops the text table too, so both kinds of keys go missing.
+            assert all(k.startswith("flow_net.") or k in dropped for k in missing), missing
             logger.info(
                 "warm-started backbone; flow_net freshly initialized (objective %s)", args.flow.type
             )
