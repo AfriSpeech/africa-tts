@@ -1,0 +1,93 @@
+# Kyutai's 2M English model config (kyutai/pocket-tts languages/english_2m_2026-10,
+# upstream pocket_tts/config/english_2m_2026-10.yaml): "1.9M parameters: a 0.9M flow LM
+# and a 1.0M decoder".
+#
+# Kept verbatim: the flow LM (8L x d112, 3 heads, attn_dim 192, 1 kv group, FFN 96,
+# rank-32 text table, z_dim 64, head 4 x 64) and the asymmetric Mimi (full-size encoder,
+# shrunk decoder: seanet d128/n_filters 24/kernel 3, transformer 4L x d128).
+#
+# Adapted for the pocket-tts revision this repo pins (91a9e96): only flow.type "pointwise"
+# is dropped (that field does not exist in it); lookup_table rank-32 is expressed the same
+# way (dim 112, rank 32). The tokenizer switches to our IPA one (tokenizer: tokenizers) and
+# the text embedding is reset at finetune time (finetune_2m_twi_en.yaml,
+# reset_text_embedding: true).
+weights_path: /mnt/volume_d2wey28/runs/kyutai_2m_refl/model.safetensors
+default_temperature: 0.3
+# Our text is lowercase IPA; the model reads it directly (africa-tts sets this too).
+capitalize_first_letter: false
+
+flow_lm:
+  insert_bos_before_voice: true
+  dtype: float32
+  flow:
+    depth: 4
+    dim: 64
+  transformer:
+    d_model: 112
+    hidden_scale: 1
+    max_period: 10000
+    num_heads: 3
+    num_layers: 8
+    dim_feedforward: 96
+    attn_dim: 192
+    num_kv_heads: 1
+  lookup_table:
+    dim: 112
+    rank: 32
+    n_bins: 4000
+    tokenizer: tokenizers
+    tokenizer_path: /mnt/volume_d2wey28/data/africa-tts/tok/ipa_sp4000.json
+  z_dim: 64
+mimi:
+  dtype: float32
+  sample_rate: 24000
+  inner_dim: 32
+  outer_dim: 128
+  channels: 1
+  frame_rate: 12.5
+  seanet:
+    dimension: 512
+    channels: 1
+    n_filters: 64
+    n_residual_layers: 1
+    ratios: [6, 5, 4]
+    kernel_size: 7
+    residual_kernel_size: 3
+    last_kernel_size: 3
+    dilation_base: 2
+    pad_mode: constant
+    compress: 2
+  transformer:
+    d_model: 512
+    num_heads: 8
+    num_layers: 2
+    layer_scale: 0.01
+    context: 250
+    dim_feedforward: 2048
+    input_dimension: 512
+    output_dimensions: [512]
+  quantizer:
+    dimension: 32
+    output_dimension: 128
+  decoder_seanet:
+    dimension: 128
+    channels: 1
+    n_filters: 24
+    n_residual_layers: 1
+    ratios: [6, 5, 4]
+    kernel_size: 3
+    residual_kernel_size: 3
+    last_kernel_size: 3
+    dilation_base: 2
+    pad_mode: constant
+    compress: 2
+  decoder_transformer:
+    d_model: 128
+    num_heads: 4
+    num_layers: 4
+    layer_scale: 0.01
+    context: 50
+    dim_feedforward: 384
+    input_dimension: 128
+    output_dimensions: [128]
+default_eos_threshold: -1.0
