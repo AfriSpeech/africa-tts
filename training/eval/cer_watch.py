@@ -33,7 +33,16 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "recipes" / "africa"))
 
 from training.args import load_args  # noqa: E402
+from training.dataloader import _load_window  # noqa: E402
 from training.modules.builders import load_model_config  # noqa: E402
+
+
+def voice_state(model, row: dict) -> dict:
+    """The voice-prompt state for a manifest row's window (path+start+duration): rows from
+    the teacher data are windows into long source files, so the whole file must not be read."""
+    wav = _load_window(row["path"], float(row.get("start", 0.0)), float(row["duration"]), model.sample_rate)
+    wav = torch.from_numpy(np.ascontiguousarray(wav, dtype="float32"))[None]  # [C, T]
+    return model.get_state_for_audio_prompt(wav)
 
 LOCAL = ("Twi", "twi_twi")
 ENGLISH = ("english_eng", "English (HiFiTTS-2)")
@@ -101,22 +110,36 @@ def build_model(run_dir: Path, checkpoint: Path, cfg: float, tmp: Path):
 
 
 def evaluate(run_dir: Path, checkpoint: Path, probes: dict, rec, cfg: float, tmp: Path) -> dict:
+    print("    evaluate: building model...", flush=True)
     model = build_model(run_dir, checkpoint, cfg, tmp)
+    print("    evaluate: model built", flush=True)
     states: dict[str, dict] = {}
     per_lang: dict[str, list[float]] = {}
     with torch.no_grad():
         for group, items in probes.items():
             for p in items:
+                t0 = time.time()
                 vpath = p["voice"]["path"]
                 if vpath not in states:
-                    states[vpath] = model.get_state_for_audio_prompt(vpath)
-                audio = model.generate_audio(states[vpath], p["row"]["transcript"])
+                    states[vpath] = voice_state(model, p["voice"])
+                print(f"    [{group}] voice state {time.time() - t0:.1f}s", flush=True)
+                t0 = time.time()
+                # Cap at 30 s of frames (12.5 fps): early in training the EOS head is
+                # unreliable and a runaway generation would bury the ASR.
+                audio = model.generate_audio(states[vpath], p["row"]["transcript"], max_tokens=375)
+                print(f"    [{group}] generate {time.time() - t0:.1f}s "
+                      f"({audio.shape[-1] / model.sample_rate:.1f}s audio)", flush=True)
+                t0 = time.time()
+                if audio.shape[-1] > 375 * model.sample_rate // 12.5:
+                    per_lang.setdefault(group, []).append(1.0)  # count a runaway as fully wrong
+                    continue
                 wav = tmp / "probe.wav"
                 sf.write(wav, audio.detach().cpu().numpy().astype("float32"), model.sample_rate)
                 st = rec.create_stream()
                 wav_np, sr = sf.read(wav, dtype="float32")
                 st.accept_waveform(sr, wav_np)
                 rec.decode_stream(st)
+                print(f"    [{group}] asr {time.time() - t0:.1f}s: {st.result.text[:50]}", flush=True)
                 hyp = st.result.text
                 ref = p["row"].get("transcript_orig") or p["row"]["transcript"]
                 per_lang.setdefault(group, []).append(cer(ref, hyp))
@@ -171,16 +194,20 @@ def main() -> None:
 
     while True:
         for name in ("best_model.safetensors", "model.safetensors"):
+            print(f"[{time.strftime('%H:%M:%S')}] checking {name}", flush=True)
             f = run_dir / name
             if not f.exists():
                 continue
             digest = sha256(f)
+            print(f"[{time.strftime('%H:%M:%S')}] sha {digest[:8]}", flush=True)
             if digest in done:
                 continue
             best = {}
             best_json = run_dir / "best.json"
             if best_json.exists():
                 best = json.loads(best_json.read_text())
+            print(f"[{time.strftime('%H:%M:%S')}] evaluating {name} "
+                  f"(step {best.get('step', '?')})...", flush=True)
             with tempfile.TemporaryDirectory() as td:
                 res = evaluate(run_dir, f, probes, rec, args.cfg, Path(td))
             done[digest] = {
