@@ -1,0 +1,95 @@
+# Kyutai's 7M English model config (upstream pocket_tts/config/english_7m_2026-10.yaml):
+# "6.9M parameters: a 4.3M flow LM and a 2.6M decoder". Same family as the 2M (8 layers,
+# z_dim 64, drifting one-step head, low-rank text table) but 5x the flow-LM capacity:
+# 8L x d224 with 8 heads at attn_dim 512 (GQA, 2 kv groups, head_dim 64), FFN 224,
+# text table rank 64, head flow 4 x 192, and a deep 12-layer decoder transformer.
+#
+# Adapted for the pocket-tts revision this repo pins (91a9e96): flow.type is dropped (that
+# field does not exist in it; the training objective's own flow.type picks the head), and the
+# tokenizer switches to ours (tokenizers, ipa_sp4000.json) with reset_text_embedding at
+# training time. weights_path is kept for the Mimi codec only (the from-scratch run
+# re-initializes the whole flow LM); the REFL twin's Mimi matches this config's shapes.
+weights_path: /mnt/volume_d2wey28/runs/kyutai_7m/model.safetensors
+default_temperature: 0.3
+replace_characters:
+  '–': ','
+  '—': ','
+  '’': "'"
+  '‘': "'"
+# Our text is lowercase IPA; the model reads it directly (africa-tts sets this too).
+capitalize_first_letter: false
+
+flow_lm:
+  insert_bos_before_voice: true
+  dtype: float32
+  flow:
+    depth: 4
+    dim: 192
+  transformer:
+    d_model: 224
+    hidden_scale: 1
+    max_period: 10000
+    num_heads: 8
+    num_layers: 8
+    attn_dim: 512
+    num_kv_heads: 2
+  lookup_table:
+    dim: 224
+    rank: 64
+    n_bins: 4000
+    tokenizer: tokenizers
+    tokenizer_path: /mnt/volume_d2wey28/data/africa-tts/tok/ipa_sp4000.json
+  z_dim: 64
+mimi:
+  dtype: float32
+  sample_rate: 24000
+  inner_dim: 32
+  outer_dim: 128
+  channels: 1
+  frame_rate: 12.5
+  seanet:
+    dimension: 512
+    channels: 1
+    n_filters: 64
+    n_residual_layers: 1
+    ratios: [6, 5, 4]
+    kernel_size: 7
+    residual_kernel_size: 3
+    last_kernel_size: 3
+    dilation_base: 2
+    pad_mode: constant
+    compress: 2
+  transformer:
+    d_model: 512
+    num_heads: 8
+    num_layers: 2
+    layer_scale: 0.01
+    context: 250
+    dim_feedforward: 2048
+    input_dimension: 512
+    output_dimensions: [512]
+  quantizer:
+    dimension: 32
+    output_dimension: 128
+  decoder_seanet:
+    dimension: 128
+    channels: 1
+    n_filters: 32
+    n_residual_layers: 1
+    ratios: [6, 5, 4]
+    kernel_size: 3
+    residual_kernel_size: 3
+    last_kernel_size: 3
+    dilation_base: 2
+    pad_mode: constant
+    compress: 2
+  decoder_transformer:
+    d_model: 128
+    num_heads: 4
+    num_layers: 12
+    layer_scale: 0.01
+    context: 50
+    dim_feedforward: 384
+    input_dimension: 128
+    output_dimensions: [128]
+default_eos_threshold: -1.0
