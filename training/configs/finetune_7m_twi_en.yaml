@@ -1,0 +1,68 @@
+# Warmstart the Kyutai 7M English pocket-tts (REFL twin) on Twi + English, then adapt to
+# our IPA tokenizer. This is the from-scratch 7M recipe (train_scratch_7m_twi_en.yaml) but
+# warm-started: we keep Kyutai's learned acoustics/prosody/EOS/latent structure and only
+# relearn the text->sound mapping for Twi + Ghana English.
+#
+# Why this beats the failed 2M finetune:
+#   - 7M head is drifting with 0 time-conds, same as our objective -> the trained drifting head
+#     is KEPT (builders.py now only reinitializes the head on a time-cond mismatch). The 2M
+#     head was wrongly discarded before that fix.
+#   - 4.3M flow-LM params (5x the 2M) -> enough capacity for two languages.
+#   - Only the text embedding is reset (tokenizer changes to our ipa_sp4000, 4000 bins).
+#
+# Why this beats the scratch 7M:
+#   - Warm backbone/head means the model already "knows how to speak"; 313h Twi is then used
+#     to learn Twi phonotactics, not to relearn speech from noise.
+model_config: training/configs/kyutai_7m_base.yaml
+start_from_pretrained: true
+reset_text_embedding: true
+
+data:
+  train_jsonl: /mnt/volume_d2wey28/data/africa-tts/train_twi_en_v2.jsonl
+  valid_jsonl: /mnt/volume_d2wey28/data/africa-tts/valid_twi_en_v2.jsonl
+  max_duration_sec: 30.0
+  max_voice_prompt_sec: 5.0
+  precompute: true
+  loader_procs: 6
+
+flow:
+  type: drifting
+  kwargs:
+    temp: 10.0
+    temp_loss_weight: 1.0
+    num_neg: 64
+
+flow_batch_multiplier: 1
+eos_loss_weight: 0.1
+# CFG dropout (Kyutai drifting recipe): makes the model CFG-capable; sample at cfg ~2.0.
+text_dropout: 0.2
+voice_dropout: 0.2
+
+optim:
+  lr: 1e-4          # finetune rate (half of scratch) -- preserve the warm backbone
+  schedule: constant
+  warmup_steps: 1000
+  betas: [0.9, 0.999]
+  weight_decay: 0.0
+  max_norm: 3.0
+
+stats_ema_steps: 0
+run_dir: /mnt/volume_d2wey28/runs/finetune_7m_twi_en
+batch_size: 64
+grad_accum_steps: 1
+# 202,724 rows -> ~3.2k steps/epoch. 120k ~= 38 epochs; early stopping is the real stop.
+max_steps: 120000
+ema_decay: 0.999
+log_freq: 50
+valid_freq: 1000
+num_valid_batches: 50
+keep_best_metric: loss
+early_stop_patience: 20
+ckpt_freq: 5000
+num_ckpt_keep: 10
+sample_cfg_coef: 1.0   # logging only: model is dropout-trained, sample real audio at cfg ~2
+sample_freq: 2500
+sample_sentences:
+  - "mepɛ sɛ mekɔ sukuu no ɛnnɛ."
+  - "yɛn manfoɔ nyinaa bɛkɔ odwem akɔ aduan."
+  - "hello ghana, welcome to our university in accra."

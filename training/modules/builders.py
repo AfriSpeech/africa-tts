@@ -275,20 +275,26 @@ def build_models(args: TrainArgs) -> tuple[TrainableTTS, MimiModel, Config]:
                 tokenizer.tokenizer,
                 init_from,
             )
-        if flow.num_time_conds != 2:
+        src_time_conds = len({k.split(".")[1] for k in flow_state if k.startswith("flow_net.time_embed.")})
+        has_flow_net = any(k.startswith("flow_net.") for k in flow_state)
+        if has_flow_net and src_time_conds == flow.num_time_conds:
+            # Objective matches the checkpoint's head (e.g. drifting->drifting, pointwise->drifting
+            # both 0-cond): keep the trained head instead of throwing it away.
+            missing, unexpected = flow_lm.load_state_dict(flow_state, strict=not dropped)
+            assert not unexpected, unexpected
+            assert set(missing) <= set(dropped), missing
+            logger.info("warm-started backbone + flow_net (objective %s, %d time conds)", args.flow.type, flow.num_time_conds)
+        else:
             flow_state = {k: v for k, v in flow_state.items() if not k.startswith("flow_net.")}
             missing, unexpected = flow_lm.load_state_dict(flow_state, strict=False)
             assert not unexpected, unexpected
             # reset_text_embedding drops the text table too, so both kinds of keys go missing.
             assert all(k.startswith("flow_net.") or k in dropped for k in missing), missing
             logger.info(
-                "warm-started backbone; flow_net freshly initialized (objective %s)", args.flow.type
+                "warm-started backbone; flow_net freshly initialized (objective %s, src_time_conds=%s)",
+                args.flow.type, src_time_conds if has_flow_net else "none",
             )
             dit_init(flow_lm.flow_net)
-        else:
-            missing, unexpected = flow_lm.load_state_dict(flow_state, strict=not dropped)
-            assert not unexpected, unexpected
-            assert set(missing) <= set(dropped), missing
     else:
         gaussian_init(flow_lm.transformer)
         gaussian_init(flow_lm.input_linear)
