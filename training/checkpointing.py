@@ -108,12 +108,17 @@ def load_best_value(run_dir: Path) -> float:
 
 
 def load_best(run_dir: Path) -> tuple[float, int]:
-    """(best validation value, its step) from a previous (resumed) run, or (+inf, 0)."""
+    """(best score, its step) from a previous (resumed) run, or (+inf, 0)."""
     record = run_dir / BEST_RECORD
     if not record.exists():
         return float("inf"), 0
     data = json.loads(record.read_text())
-    return float(data["value"]), int(data["step"])
+    if "leaders" in data and data["leaders"]:
+        top = data["leaders"][0]
+        return float(top.get("score", top.get("loss", float("inf")))), int(top.get("step", 0))
+    if "best_score" in data and data["best_score"] is not None:
+        return float(data["best_score"]), int(data.get("best_step") or 0)
+    return float(data.get("value", float("inf"))), int(data.get("step", 0))
 
 
 def save_best_checkpoint(

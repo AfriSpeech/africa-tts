@@ -35,6 +35,7 @@ from training.checkpointing import (
     save_best_checkpoint,
     save_checkpoint,
 )
+from training.eval.cer_score import maybe_save_best, score_cer_probes
 from training.dataloader import DataLoader, SubprocessDataLoader, _prefetch, encode_batch
 from training.dataloader.teacher_cache import cached_batches
 from training.distributed import (
@@ -366,11 +367,17 @@ def main(config_path: str):
                         f"keep_best_metric {args.keep_best_metric!r} is not a validation "
                         f"metric; have {sorted(valid_metrics)}"
                     )
-                if value < best_value:
-                    best_value, best_step = value, step + 1
-                    save_best_checkpoint(
-                        args.run_dir, step + 1, args.keep_best_metric, value, model, ema, mimi
-                    )
+                cer_value = None
+                if args.best_cer_valid:
+                    cer_value = score_cer_probes(model, ema, mimi, args, device)
+                    logger.info(f"probe CER @ step {step + 1}: {cer_value:.4f} (loss {value:.4f})")
+                    progress.log("cer", step + 1, {"cer": cer_value, "loss": value})
+                score = value if cer_value is None else (cer_value + args.best_cer_loss_weight * value)
+                improved, best_step = maybe_save_best(
+                    args, step + 1, value, cer_value, score, model, ema, mimi
+                )
+                if improved:
+                    best_value = score
             if args.early_stop_patience:
                 stale = torch.tensor(
                     float(step + 1 - best_step >= args.early_stop_patience * args.valid_freq),

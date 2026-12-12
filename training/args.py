@@ -186,6 +186,15 @@ class TrainArgs:
     # pocket-tts export best_model.safetensors), which the num_ckpt_keep pruning never
     # touches. Empty disables.
     keep_best_metric: str = ""
+    # When set (path to a valid manifest), also score checkpoints by probe CER (sherpa-onnx
+    # omnilingual CTC) at validation time and keep the top best_keep_n by combined score
+    # (cer + best_cer_loss_weight * valid_loss). This is slower but tracks real quality.
+    best_cer_valid: str = ""
+    best_cer_asr_dir: str = "/mnt/volume_d2wey28/models/sherpa/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-2026-02-05"
+    best_cer_cfg: float = 2.0
+    best_cer_probes: int = 4
+    best_cer_loss_weight: float = 0.1
+    best_keep_n: int = 10
     # Stop training once keep_best_metric has not improved for this many validations
     # (patience * valid_freq steps); 0 disables. The best checkpoint is already saved.
     early_stop_patience: int = 0
