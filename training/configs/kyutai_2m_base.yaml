@@ -22,6 +22,8 @@ flow_lm:
   flow:
     depth: 4
     dim: 64
+    type: pointwise   # Kyutai's 2M head (0 time conditions); our finetuned v1/v2 models train
+                     # with flow.type drifting and must be sampled with drifting decode.
   transformer:
     d_model: 112
     hidden_scale: 1

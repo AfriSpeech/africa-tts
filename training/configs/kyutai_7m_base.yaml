@@ -25,6 +25,7 @@ flow_lm:
   flow:
     depth: 4
     dim: 192
+    type: drifting
   transformer:
     d_model: 224
     hidden_scale: 1
