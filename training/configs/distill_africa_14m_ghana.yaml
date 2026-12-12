@@ -1,0 +1,79 @@
+# Kyutai depth+width distillation (the proven pocket-tts recipe) applied to the Africa teacher.
+#
+# Recipe (Kyutai training/configs/depth_distill.yaml + builders.py:attach_distillation):
+#   - teacher = 24L LSD africa-tts-base (AfriSpeech/africa-tts-base), full width d1024 z1024
+#   - student = 8L d256 (4 heads, FFN 256, embed 256), seeded from teacher bottom+top layers
+#     and width-shrunk via shrink_width (Kyutai machinery)
+#   - z_dim kept at 1024 so the teacher flow head + EOS head are COPIED and FROZEN (the proven
+#     distillation contract: only the backbone learns; heads stay calibrated). This makes the
+#     model 14.2M total (backbone 3.15M + embed 1.02M + frozen head 9.76M) — <20M.
+#   - distill_cfg_coef 2.0 bakes CFG in -> sample at cfg 1.0
+#   - LSD, no text/voice dropout (teacher targets are fully conditioned), lr 4e-4 cosine
+#
+# Data: Ghana-only Africa-TTS training set (train_ghana = Ghanaian langs + English at the same
+# 64/36 local:English proportion used for Africa TTS). Latents precomputed (mimi hash 29335a05).
+model_config: pocket_tts/config/english_2026-04_24l.yaml
+model_overrides:
+  flow_lm.transformer.num_layers: 8
+  flow_lm.transformer.d_model: 256
+  flow_lm.transformer.hidden_scale: 1
+  flow_lm.transformer.num_heads: 4
+  flow_lm.lookup_table.dim: 256
+  flow_lm.z_dim: 1024
+  flow_lm.lookup_table.tokenizer: tokenizers
+  flow_lm.lookup_table.tokenizer_path: /mnt/volume_d2wey28/data/africa-tts/tok/ipa_sp4000.json
+  flow_lm.lookup_table.n_bins: 4000
+start_from_pretrained: false
+
+distill_cfg_coef: 2.0
+distill_teacher_config: pocket_tts/config/english_2026-04_24l.yaml
+distill_teacher_overrides:
+  flow_lm.lookup_table.tokenizer: tokenizers
+  flow_lm.lookup_table.tokenizer_path: /mnt/volume_d2wey28/data/africa-tts/tok/ipa_sp4000.json
+  flow_lm.lookup_table.n_bins: 4000
+distill_teacher_weights: /mnt/volume_d2wey28/hf_cache/hub/models--AfriSpeech--africa-tts-base/snapshots/4cff4e3f57d4de98bb1b0e0d1f8a8ae5e09d72e2/model.safetensors
+
+data:
+  train_jsonl: /mnt/volume_d2wey28/data/africa-tts/train_ghana.jsonl
+  valid_jsonl: /mnt/volume_d2wey28/data/africa-tts/valid_ghana.jsonl
+  max_duration_sec: 30.0
+  max_voice_prompt_sec: 5.0
+  precompute: true
+  loader_procs: 6
+
+flow:
+  type: lsd
+  kwargs: {}
+
+text_dropout: 0.0
+voice_dropout: 0.0
+
+optim:
+  lr: 4e-4
+  schedule: cosine
+  warmup_steps: 1000
+
+run_dir: /mnt/volume_d2wey28/runs/distill_africa_14m_ghana
+batch_size: 64
+grad_accum_steps: 1
+max_steps: 200000
+ema_decay: 0.9999
+log_freq: 50
+valid_freq: 2000
+num_valid_batches: 50
+keep_best_metric: loss
+best_cer_valid: /mnt/volume_d2wey28/data/africa-tts/valid_ghana.jsonl
+best_cer_asr_dir: /mnt/volume_d2wey28/models/sherpa/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-2026-02-05
+best_cer_cfg: 1.0
+best_cer_probes: 4
+best_cer_loss_weight: 0.1
+best_keep_n: 10
+early_stop_patience: 15
+ckpt_freq: 5000
+num_ckpt_keep: 10
+sample_cfg_coef: 1.0   # guidance baked in -> sample at cfg 1.0
+sample_freq: 5000
+sample_sentences:
+  - "mepɛ sɛ mekɔ sukuu no ɛnnɛ."
+  - "yɛn manfoɔ nyinaa bɛkɔ odwem akɔ aduan."
+  - "hello ghana, welcome to our university in accra."
