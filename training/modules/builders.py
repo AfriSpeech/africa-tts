@@ -275,7 +275,7 @@ def build_models(args: TrainArgs) -> tuple[TrainableTTS, MimiModel, Config]:
                 tokenizer.tokenizer,
                 init_from,
             )
-        src_time_conds = len({k.split(".")[1] for k in flow_state if k.startswith("flow_net.time_embed.")})
+        src_time_conds = len({k.split(".")[2] for k in flow_state if k.startswith("flow_net.time_embed.")})
         has_flow_net = any(k.startswith("flow_net.") for k in flow_state)
         if has_flow_net and src_time_conds == flow.num_time_conds:
             # Objective matches the checkpoint's head (e.g. drifting->drifting, pointwise->drifting

@@ -1,0 +1,77 @@
+# Kyutai depth+width distillation of the Africa teacher, Twi + English only.
+#
+# Same proven recipe as distill_africa_14m_ghana (which ran the full 11-language Ghana set),
+# narrowed to the two biggest languages: Twi 24.0 h + English 36.5 h (60.5 h total, from the
+# same africa-g2p IPA pipeline: africa-g2p rule tables for Twi, espeak-ng for English, and the
+# original shared sp4000 IPA tokenizer). Fewer languages = every language sees ~2x the steps
+# per epoch, and the probe-CER groups (Twi vs English) are the only ones in play.
+#
+# Recipe: teacher = 24L africa-tts-base, student = 8L d256 seeded from teacher layers with the
+# teacher flow + EOS heads COPIED and FROZEN (z_dim 1024), distill_cfg_coef 2.0 bakes CFG in
+# (sample at cfg 1.0), LSD, no text/voice dropout, lr 4e-4 cosine, early stop patience 15
+# validations (valid_freq 2000 -> 30k steps, ~80 epochs at 377 steps/epoch).
+model_config: pocket_tts/config/english_2026-04_24l.yaml
+model_overrides:
+  flow_lm.transformer.num_layers: 8
+  flow_lm.transformer.d_model: 256
+  flow_lm.transformer.hidden_scale: 1
+  flow_lm.transformer.num_heads: 4
+  flow_lm.lookup_table.dim: 256
+  flow_lm.z_dim: 1024
+  flow_lm.lookup_table.tokenizer: tokenizers
+  flow_lm.lookup_table.tokenizer_path: /mnt/volume_d2wey28/data/africa-tts/tok/ipa_sp4000.json
+  flow_lm.lookup_table.n_bins: 4000
+start_from_pretrained: false
+
+distill_cfg_coef: 2.0
+distill_teacher_config: pocket_tts/config/english_2026-04_24l.yaml
+distill_teacher_overrides:
+  flow_lm.lookup_table.tokenizer: tokenizers
+  flow_lm.lookup_table.tokenizer_path: /mnt/volume_d2wey28/data/africa-tts/tok/ipa_sp4000.json
+  flow_lm.lookup_table.n_bins: 4000
+distill_teacher_weights: /mnt/volume_d2wey28/hf_cache/hub/models--AfriSpeech--africa-tts-base/snapshots/4cff4e3f57d4de98bb1b0e0d1f8a8ae5e09d72e2/model.safetensors
+
+data:
+  train_jsonl: /mnt/volume_d2wey28/data/africa-tts/train_twi_eng.jsonl
+  valid_jsonl: /mnt/volume_d2wey28/data/africa-tts/valid_twi_eng.jsonl
+  max_duration_sec: 30.0
+  max_voice_prompt_sec: 5.0
+  precompute: true
+  loader_procs: 6
+
+flow:
+  type: lsd
+  kwargs: {}
+
+text_dropout: 0.0
+voice_dropout: 0.0
+
+optim:
+  lr: 4e-4
+  schedule: cosine
+  warmup_steps: 1000
+
+run_dir: /mnt/volume_d2wey28/runs/distill_africa_14m_twi_eng
+batch_size: 64
+grad_accum_steps: 1
+max_steps: 200000
+ema_decay: 0.9999
+log_freq: 50
+valid_freq: 2000
+num_valid_batches: 50
+keep_best_metric: loss
+best_cer_valid: /mnt/volume_d2wey28/data/africa-tts/valid_twi_eng.jsonl
+best_cer_asr_dir: /mnt/volume_d2wey28/models/sherpa/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-2026-02-05
+best_cer_cfg: 1.0
+best_cer_probes: 4
+best_cer_loss_weight: 0.1
+best_keep_n: 10
+early_stop_patience: 15
+ckpt_freq: 5000
+num_ckpt_keep: 10
+sample_cfg_coef: 1.0   # guidance baked in -> sample at cfg 1.0
+sample_freq: 5000
+sample_sentences:
+  - "mepɛ sɛ mekɔ sukuu no ɛnnɛ."
+  - "yɛn manfoɔ nyinaa bɛkɔ odwem akɔ aduan."
+  - "həloʊ ɡɑːnə, wɛlkʌm tuː aʊɚ juːnɪvɜːsᵻɾi ɪn ækɹɐ."

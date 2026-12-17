@@ -207,7 +207,7 @@ class DataLoader:
             prompt, length = self._cap_prompt(
                 audio._load_window(entry.path, entry.start, cut, self.sample_rate)
             )
-            return wav, tokens, prompt, length
+            return wav, tokens, prompt, length, self._orig_text(entry, int(cut * self.frame_rate))
         last = self._last_word_end(entry)
         end = min(entry.duration, last + self.TRAIL_SEC) if last is not None else entry.duration
         duration = min(end, self.max_duration_sec)
@@ -221,7 +221,7 @@ class DataLoader:
                 entry.path, entry.start + prompt_start, fallback_sec, self.sample_rate
             )
         )
-        return wav, tokens, prompt, length
+        return wav, tokens, prompt, length, (entry.transcript_orig or entry.transcript)
 
     def _load_latents(self, latents_file: str) -> torch.Tensor:
         path = self.latents_root / latents_file
@@ -266,7 +266,7 @@ class DataLoader:
         return prompt[:keep]
 
     def _sample_latent(self, entry: Entry) -> tuple[Any, ...]:
-        """(stitch wav, tokens, prompt latents, tail latents, target frames)."""
+        """(stitch wav, tokens, prompt latents, tail latents, target frames, orig_text)."""
         assert self.stitch_frames > 0, f"{entry.path}: latents entry but no meta file loaded"
         assert entry.latents_file is not None, f"{entry.path}: not a latents entry"
         lat = self._load_latents(entry.latents_file)
@@ -281,7 +281,25 @@ class DataLoader:
             self.sample_rate,
         )
         tail = lat[cut_frames + stitch_frames : cut_frames + target_frames]
-        return stitch, tokens, self._latent_prompt(lat, cut_frames), tail, target_frames
+        return stitch, tokens, self._latent_prompt(lat, cut_frames), tail, target_frames, self._orig_text(entry, cut_frames)
+
+    def _orig_text(self, entry: Entry, cut_frames: int) -> str:
+        words = entry.words or []
+        if words:
+            cut_sec = cut_frames / self.frame_rate
+            kept = []
+            for i, w in enumerate(words):
+                start = w.get('start')
+                if start is None:
+                    continue
+                if start >= cut_sec - 1e-3:
+                    kept = words[i:]
+                    break
+            if kept:
+                orig = " ".join((w.get('orig') or w.get('word', '')) for w in kept).strip()
+                if orig:
+                    return orig
+        return (entry.transcript_orig or entry.transcript)
 
     @staticmethod
     def _pad_latents(seqs: tuple[torch.Tensor, ...], min_len: int) -> torch.Tensor:
@@ -300,7 +318,7 @@ class DataLoader:
         return audio
 
     def _collate_latent(self, batch: list[tuple[Any, ...]]) -> Batch:
-        stitches, tokens, prompts, tails, target_frames = zip(*batch, strict=True)
+        stitches, tokens, prompts, tails, target_frames, origs = zip(*batch, strict=True)
         num_prompt_frames = torch.tensor([max(1, p.shape[0]) for p in prompts], dtype=torch.long)
         return Batch(
             self._collate_stitch_audio(stitches),
@@ -310,6 +328,7 @@ class DataLoader:
             num_prompt_frames,
             tail_latents=self._pad_latents(tails, 0),
             prompt_latents=self._pad_latents(prompts, 1),
+            transcripts=list(origs),
         )
 
     def get_entry(self, index: int) -> Entry:
@@ -321,6 +340,8 @@ class DataLoader:
             d.get("words"),
             float(d.get("start", 0.0)),
             d.get("latents_file"),
+            d.get("condition_prefix"),
+            d.get("transcript_orig"),
         )
 
     def _sample_or_none(self, entry: Entry) -> tuple[Any, ...] | None:
@@ -393,13 +414,13 @@ class DataLoader:
         """Voice prompt + text tokens + target audio frames: what a row costs after padding."""
         if self.stitch_frames:  # (stitch wav, tokens, prompt latents, tail latents, target frames)
             return sample[2].shape[0] + len(sample[1]) + int(sample[4])
-        wav, tokens, _prompt, prompt_samples = sample
+        wav, tokens, _prompt, prompt_samples, _orig = sample
         return (prompt_samples + len(wav)) * self.frame_rate / self.sample_rate + len(tokens)
 
     def _collate(self, batch: list[tuple[Any, ...]]) -> Batch:
         if self.stitch_frames:
             return self._collate_latent(batch)
-        wavs, tokens, prompts, prompt_lens = zip(*batch, strict=True)
+        wavs, tokens, prompts, prompt_lens, origs = zip(*batch, strict=True)
         max_len = max(len(w) for w in wavs)
         audio = torch.zeros(len(wavs), 1, max_len)
         frames = torch.zeros(len(wavs), dtype=torch.long)
@@ -414,4 +435,4 @@ class DataLoader:
             [max(1, int(n * self.frame_rate / self.sample_rate)) for n in prompt_lens],
             dtype=torch.long,
         )
-        return Batch(audio, frames, list(tokens), voice, num_voice_prompt_frames)
+        return Batch(audio, frames, list(tokens), voice, num_voice_prompt_frames, transcripts=list(origs))

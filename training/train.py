@@ -276,9 +276,12 @@ def main(config_path: str):
                     z_target=z_target,
                 )
             if refl_rewards is not None:
+                texts = getattr(batch, 'transcripts', None) if cache is None else None
+                if texts is None:
+                    texts = [sentence_piece.decode(t.tolist()) for t in text_tokens]
                 reward_loss, refl_stats = refl_loss(
                     model,
-                    sentence_piece.decode,
+                    texts,
                     text_tokens,
                     voice_prompt_latents,
                     num_voice_prompt_frames,

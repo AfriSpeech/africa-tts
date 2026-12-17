@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -23,6 +24,12 @@ import soundfile as sf
 import torch
 
 logger = logging.getLogger(__name__)
+
+REPO = Path(__file__).resolve().parents[2]
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+if str(REPO / "recipes" / "africa") not in sys.path:
+    sys.path.insert(0, str(REPO / "recipes" / "africa"))
 
 # lazy globals (loaded once per process)
 _ASR = None
@@ -65,8 +72,18 @@ def score_cer_probes(model, ema, mimi, args, device) -> float:
         td = Path(td)
         # export EMA (or raw) to pocket-tts format
         export_pocket_safetensors(td / "model.safetensors", model.flow_lm, mimi, ema)
-        raw = yaml.safe_load(Path(args.model_config).read_text())
-        raw.update(args.model_overrides)
+        cfg_src = Path(args.model_config)
+        if not cfg_src.exists():
+            import pocket_tts
+            cfg_src = Path(pocket_tts.__file__).resolve().parent / "config" / Path(args.model_config).name
+        raw = yaml.safe_load(cfg_src.read_text())
+        # model_overrides are dotted keys (e.g. flow_lm.transformer.num_layers) — apply nested.
+        for k, v in (args.model_overrides or {}).items():
+            node = raw
+            parts = k.split(".")
+            for p in parts[:-1]:
+                node = node.setdefault(p, {})
+            node[parts[-1]] = v
         raw["weights_path"] = str(td / "model.safetensors")
         cfg_path = td / "config.yaml"
         cfg_path.write_text(yaml.safe_dump(raw, sort_keys=False))

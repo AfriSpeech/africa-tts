@@ -5,15 +5,15 @@ The model is rolled out without gradients. The generated frames are then the tea
 context of one backbone pass with gradients, the sampler head is re-applied on the rollout's own
 noise (its output is the rollout itself, now differentiable), the frozen Mimi decoder turns it
 into audio, and the rewards are backpropagated: UTMOS, and the CTC log-likelihood of the text
-under a frozen character-level ASR.
+under a frozen CTC ASR.
 
-Only rows whose text the ASR can score are rolled out: it cannot score digits or symbols, whose
-spoken form is unknown.
+For ctc_weight==0 only UTMOS is used and no text scorer is loaded.
+For omniASR CTC models (hf-audio/omniasr-ctc-*) targets are the raw transcript_orig text.
 """
 
 import random
 import re
-from collections.abc import Callable
+import unicodedata
 from functools import partial
 from pathlib import Path
 
@@ -39,14 +39,13 @@ class Rewards:
     def __init__(self, ra: ReflArgs, device: torch.device, mimi: MimiModel):
         try:
             import torchaudio
-            from transformers import Wav2Vec2CTCTokenizer, Wav2Vec2ForCTC
             from utmos_pytorch import UTMOSScoreTorch
         except ImportError as e:
             raise ImportError(
-                f"refl needs utmos-pytorch, transformers and torchaudio ({e}); they are in the "
-                "dev dependency group: uv sync"
+                f"refl needs utmos-pytorch and torchaudio ({e}); install utmos-pytorch"
             ) from e
 
+        self.device = device
         self.mimi = mimi
         if ra.reward_decoder:
             config = load_config(Path(ra.reward_decoder))
@@ -61,46 +60,92 @@ class Rewards:
             torchaudio.functional.resample, orig_freq=self.mimi.sample_rate, new_freq=16000
         )
         self.utmos = UTMOSScoreTorch(device=str(device)).model
-        self.ctc = Wav2Vec2ForCTC.from_pretrained(ra.ctc_model).to(device).eval()  # ty: ignore[invalid-argument-type]
         disable_grad(self.utmos)
-        disable_grad(self.ctc)
         # cuDNN's RNN backward refuses eval mode; the single-layer LSTM has no dropout.
         for m in self.utmos.modules():
             if isinstance(m, torch.nn.LSTM):
                 m.train()
-        self.vocab = Wav2Vec2CTCTokenizer.from_pretrained(ra.ctc_model).get_vocab()
-        self.blank = self.ctc.config.pad_token_id
+
+        self.ctc = None
+        self.processor = None
+        self.vocab = None
+        self.blank = None
+        self.ctc_kind = None
+        if ra.ctc_weight > 0:
+            self._load_ctc(ra, device)
+
+    def _load_ctc(self, ra: ReflArgs, device: torch.device):
+        from transformers import AutoModelForCTC, AutoProcessor, Wav2Vec2CTCTokenizer, Wav2Vec2ForCTC
+        name = ra.ctc_model
+        if "omniasr" in name.lower():
+            self.processor = AutoProcessor.from_pretrained(name)
+            self.ctc = AutoModelForCTC.from_pretrained(name, dtype=torch.bfloat16).to(device).eval()
+            self.blank = self.ctc.config.pad_token_id
+            self.ctc_kind = "omni"
+        else:
+            self.ctc = Wav2Vec2ForCTC.from_pretrained(name).to(device).eval()
+            self.vocab = Wav2Vec2CTCTokenizer.from_pretrained(name).get_vocab()
+            self.blank = self.ctc.config.pad_token_id
+            self.ctc_kind = "wav2vec2"
+        disable_grad(self.ctc)
 
     def utmos_score(self, wav16: torch.Tensor) -> torch.Tensor:
         x = wav16[None, None]
         one = torch.ones(1, dtype=torch.int, device=x.device)
         return self.utmos(x, domains=0 * one, judge_id=288 * one).mean() * 2 + 3
 
-    def ctc_targets(self, text: str) -> list[int] | None:
-        """Character targets; None when the text has digits or symbols."""
-        if UNSCORABLE.search(text):
+    def ctc_targets(self, text: str):
+        """Targets for the configured CTC scorer. Returns None when unscorable."""
+        if not text or not str(text).strip():
             return None
-        t = re.sub(r"[^A-Z']+", " ", text.upper().replace("’", "'")).strip()
-        return [self.vocab["|" if c == " " else c] for c in t] or None
+        if self.ctc_kind == "omni":
+            ids = self.processor.tokenizer(str(text), add_special_tokens=False).get("input_ids", [])
+            if not ids:
+                return None
+            return str(text)
+        t = unicodedata.normalize("NFC", str(text)).replace("ʼ", "'").replace("’", "'").upper()
+        t = " ".join("".join(ch if (ch.isalpha() or ch == "'") else " " for ch in t).split())
+        if not t:
+            return None
+        ids = []
+        for ch in t:
+            key = "|" if ch == " " else ch
+            if key not in self.vocab:
+                return None
+            ids.append(self.vocab[key])
+        return ids or None
 
-    def ctc_loss(self, wav16: torch.Tensor, tgt: list[int]) -> torch.Tensor:
-        """Per-character CTC negative log-likelihood of the target text."""
+    def ctc_loss(self, wav16: torch.Tensor, tgt) -> torch.Tensor:
+        """Per-character CTC negative log-likelihood of the target text (differentiable w.r.t. wav16)."""
+        if self.ctc_kind == "omni":
+            # Normalize as OmniASR feature extractor does (do_normalize=True), in torch.
+            x = wav16.float().unsqueeze(0)  # [1, T]
+            x = (x - x.mean(-1, keepdim=True)) / (x.std(-1, keepdim=True) + 1e-5)
+            # OmniASR processor uses [B, 1, T] (channels-first) input.
+            x = x.unsqueeze(1)  # [1, 1, T]
+            attn = torch.ones(1, x.shape[-1], device=x.device, dtype=torch.long)
+            labels = self.processor.tokenizer(tgt, return_tensors="pt", add_special_tokens=False)["input_ids"].to(self.ctc.device)
+            if labels.numel() == 0:
+                return torch.tensor(0.0, device=wav16.device)
+            out = self.ctc(input_values=x.to(self.ctc.dtype), padding_mask=attn, labels=labels)
+            return out.loss.float()
         x = (wav16 - wav16.mean()) / torch.sqrt(wav16.var() + 1e-7)
         logp = self.ctc(x[None]).logits.float().log_softmax(-1)[0]
+        tgt_ids = tgt if isinstance(tgt, list) else []
         return F.ctc_loss(
             logp[:, None],
-            torch.tensor(tgt, device=logp.device)[None],
+            torch.tensor(tgt_ids, device=logp.device)[None],
             torch.tensor([logp.shape[0]]),
-            torch.tensor([len(tgt)]),
+            torch.tensor([len(tgt_ids)]),
             blank=self.blank,
             reduction="sum",
             zero_infinity=True,
-        ) / len(tgt)
+        ) / max(1, len(tgt_ids))
 
 
 def refl_loss(
     model: TrainableTTS,
-    decode_text: Callable[[list[int]], str],
+    texts: list[str] | None,
     text_tokens: list[torch.Tensor],
     voice: torch.Tensor,  # [B, Tv, C] voice prompt latents
     num_voice_prompt_frames: torch.Tensor,  # [B]
@@ -111,8 +156,13 @@ def refl_loss(
     """Roll out up to ra.rows scorable rows; return (weighted reward loss or None, stats)."""
     fl, mimi = model.flow_lm, rewards.mimi
     device = voice.device
-    targets = [rewards.ctc_targets(decode_text(t.tolist())) for t in text_tokens]
-    scorable = [(b, t) for b, t in enumerate(targets) if t is not None][: ra.rows]
+    if texts is None:
+        texts = ["" for _ in text_tokens]
+    if ra.ctc_weight > 0:
+        targets = [rewards.ctc_targets(t) for t in texts]
+        scorable = [(b, t) for b, t in enumerate(targets) if t is not None][: ra.rows]
+    else:
+        scorable = [(b, None) for b in range(min(len(text_tokens), ra.rows))]
     rows = [b for b, _ in scorable]
     stats = {"refl_rows": torch.tensor(float(len(rows)))}
     if not rows:
@@ -161,10 +211,15 @@ def refl_loss(
         w16 = rewards.resample(
             audio[b, random.randint(0, ra.max_shift) : lens[b] * mimi.frame_size]
         )
-        with torch.set_grad_enabled(ra.utmos_weight > 0):
+        if ra.utmos_weight > 0:
             moses.append(rewards.utmos_score(w16))
-        with torch.set_grad_enabled(ra.ctc_weight > 0):
+        if ra.ctc_weight > 0 and scorable[b][1] is not None:
             ctcs.append(rewards.ctc_loss(w16, scorable[b][1]))
-    mos, ctc = torch.stack(moses).mean(), torch.stack(ctcs).mean()
-    stats["refl_utmos"], stats["refl_ctc"] = mos.detach(), ctc.detach()
-    return ra.ctc_weight * ctc - ra.utmos_weight * mos, stats
+    stats["refl_utmos"] = torch.stack(moses).mean().detach() if moses else torch.tensor(float("nan"))
+    stats["refl_ctc"] = torch.stack(ctcs).mean().detach() if ctcs else torch.tensor(float("nan"))
+    loss = torch.tensor(0.0, device=device)
+    if moses and ra.utmos_weight > 0:
+        loss = loss - ra.utmos_weight * torch.stack(moses).mean()
+    if ctcs and ra.ctc_weight > 0:
+        loss = loss + ra.ctc_weight * torch.stack(ctcs).mean()
+    return (loss if (moses or ctcs) else None), stats
