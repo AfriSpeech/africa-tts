@@ -1,0 +1,71 @@
+# 40M-class student distilled from the released AfriSpeech/africa-tts (110M, 6L d1024),
+# which is itself the distilled 24L->6L release of the africa-tts teacher.
+# Same menu as the Twi+English d512 distill, applied to the full 92-language corpus:
+# - backbone seeded from the teacher's 6 layers (same depth, width shrink 1024 -> 576),
+# - flow head (depth 6, dim 512), EOS head, lookup table and z (1024) all copied/frozen,
+#   teacher's CFG is already baked in, so both sides run at cfg 1.0,
+# - data = the exact manifest the africa-tts teacher was trained on (train_final/valid_final,
+#   IPA transcripts, africa-g2p + espeak-ng, precomputed Mimi latents reused).
+# Param count (student, flow_lm only): 6L d_model 576 (FFN x4, 9 heads), ~36.6M total
+# (backbone 23.9M + lookup 2.3M + flow head 9.8M + z_proj 0.6M); mimi (~20M) stays frozen.
+model_config: /mnt/volume_d2wey28/hf_cache/hub/models--AfriSpeech--africa-tts/snapshots/579e914821800c461b72e06ee8c906aa6bd71b6e/config.yaml
+model_overrides:
+  capitalize_first_letter: false
+  flow_lm.transformer.num_layers: 6
+  flow_lm.transformer.d_model: 576
+  flow_lm.transformer.hidden_scale: 4
+  flow_lm.transformer.num_heads: 9
+  flow_lm.lookup_table.dim: 576
+  flow_lm.lookup_table.n_bins: 4000
+  flow_lm.lookup_table.tokenizer: tokenizers
+  flow_lm.lookup_table.tokenizer_path: /mnt/volume_d2wey28/hf_cache/hub/models--AfriSpeech--africa-tts/snapshots/579e914821800c461b72e06ee8c906aa6bd71b6e/tokenizer.json
+  flow_lm.z_dim: 1024
+  weights_path: /mnt/volume_d2wey28/hf_cache/hub/models--AfriSpeech--africa-tts/snapshots/579e914821800c461b72e06ee8c906aa6bd71b6e/model.safetensors
+start_from_pretrained: false
+
+distill_cfg_coef: 1.0   # the released teacher already has CFG baked in; cfg 1 = its baked behaviour
+distill_teacher_config: /mnt/volume_d2wey28/hf_cache/hub/models--AfriSpeech--africa-tts/snapshots/579e914821800c461b72e06ee8c906aa6bd71b6e/config.yaml
+distill_teacher_overrides:
+  weights_path: /mnt/volume_d2wey28/hf_cache/hub/models--AfriSpeech--africa-tts/snapshots/579e914821800c461b72e06ee8c906aa6bd71b6e/model.safetensors
+  flow_lm.lookup_table.tokenizer_path: /mnt/volume_d2wey28/hf_cache/hub/models--AfriSpeech--africa-tts/snapshots/579e914821800c461b72e06ee8c906aa6bd71b6e/tokenizer.json
+distill_teacher_weights: /mnt/volume_d2wey28/hf_cache/hub/models--AfriSpeech--africa-tts/snapshots/579e914821800c461b72e06ee8c906aa6bd71b6e/model.safetensors
+distill_teacher_use_ema: false   # release checkpoint has no EMA block; load raw
+
+data:
+  train_jsonl: /mnt/volume_d2wey28/data/africa-tts/train_final.jsonl   # precomputed latents reused (train_final_latents.jsonl)
+  valid_jsonl: /mnt/volume_d2wey28/data/africa-tts/valid_final.jsonl
+  max_duration_sec: 30.0
+  max_voice_prompt_sec: 5.0
+  precompute: true
+  loader_procs: 2
+
+flow:
+  type: lsd
+  kwargs: {}
+
+text_dropout: 0.0
+voice_dropout: 0.0
+
+optim:
+  lr: 4e-4
+  schedule: cosine
+  warmup_steps: 1000
+
+run_dir: /mnt/volume_d2wey28/runs/distill_africa_40m_ipa
+batch_size: 64
+grad_accum_steps: 1
+max_steps: 200000
+ema_decay: 0.9999
+log_freq: 50
+valid_freq: 8000
+num_valid_batches: 10
+keep_best_metric: loss
+early_stop_patience: 8
+ckpt_freq: 5000
+num_ckpt_keep: 100
+sample_cfg_coef: 1.0
+sample_freq: 10000
+sample_sentences:
+  - "mesɾɛ wo sɛ, ɛnnɛ jɛbɛkɔ fie no akjiɾi."
+  - "sawubona, unjani namhla?"
+  - "həloʊ ɑːfɹəkə, hwɑt taɪm ɪz ɪt?"

@@ -103,4 +103,6 @@ pay for graph allocation. Measure on your hardware with `python -m africa_tts.se
 - **English** uses espeak-ng 1.51 (Debian bookworm in the image); the image's front end was
   checked against the training IPA on the 5,442-row parity set (all identical). espeak-ng is
   GPL-3.0-or-later.
-- Models and default voices are CC-BY-NC-4.0 (non-commercial).
+- Models and default voices are CC-BY-NC-4.0 (non-commercial). Commercial use is free
+  under the unlimited commercial licence (CC-BY-4.0): request it automatically at
+  <https://afrispeech.org/access>.

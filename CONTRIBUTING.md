@@ -94,7 +94,8 @@ right but the audio is wrong, it is a model issue (data or training).
 ## Licensing
 
 Code contributions are accepted under the MIT License (see [LICENSE](LICENSE)). Model weights and
-default voices are CC-BY-NC-4.0. Data you contribute keeps its own license, which must allow
+default voices are CC-BY-NC-4.0 for non-commercial use (commercial use is free under the
+unlimited CC-BY-4.0 licence). Data you contribute keeps its own license, which must allow
 training and releasing models; tell us what it is.
 
 ## Conduct

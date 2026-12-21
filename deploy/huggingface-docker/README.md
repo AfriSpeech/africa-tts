@@ -35,4 +35,4 @@ on CPU. It is an API for one app, not a demo: every request needs the secret key
 - A free Space sleeps after 48 hours without requests. The next request wakes it, which takes
   a minute or two; until then the app says the speech server can't be reached.
 - The free hardware has 2 vCPUs, so one request is spoken at a time and others queue.
-- The model and voices are CC-BY-NC-4.0: non-commercial use only, with credit to AfriSpeech.
+- The model and voices are CC-BY-NC-4.0 for non-commercial use, with credit to AfriSpeech. Commercial use is free under the unlimited commercial licence (CC-BY-4.0) at https://afrispeech.org/access.

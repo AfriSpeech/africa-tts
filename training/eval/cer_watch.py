@@ -100,6 +100,7 @@ def build_model(run_dir: Path, checkpoint: Path, cfg: float, tmp: Path):
     args = load_args(run_dir / "args.yaml")
     raw = yaml.safe_load(Path(args.model_config).read_text())
     raw.update(args.model_overrides)
+    raw["capitalize_first_letter"] = False
     raw["weights_path"] = str(checkpoint)
     cfg_path = tmp / "config.yaml"
     cfg_path.write_text(yaml.safe_dump(raw, sort_keys=False))

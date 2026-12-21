@@ -84,6 +84,7 @@ def score_cer_probes(model, ema, mimi, args, device) -> float:
             for p in parts[:-1]:
                 node = node.setdefault(p, {})
             node[parts[-1]] = v
+        raw["capitalize_first_letter"] = False
         raw["weights_path"] = str(td / "model.safetensors")
         cfg_path = td / "config.yaml"
         cfg_path.write_text(yaml.safe_dump(raw, sort_keys=False))

@@ -55,4 +55,4 @@ use). 2 vCPU works with `AFRICA_TTS_WORKERS=1`, more slowly.
 
 - Requests are synthesised `AFRICA_TTS_WORKERS` at a time; others queue (up to 32), then get `503`.
 - Texts are limited to `AFRICA_TTS_MAX_CHARS` characters (1,000).
-- The model and voices are CC-BY-NC-4.0: non-commercial use only, with credit to AfriSpeech.
+- The model and voices are CC-BY-NC-4.0 for non-commercial use, with credit to AfriSpeech. Commercial use is free under the unlimited commercial licence (CC-BY-4.0) at https://afrispeech.org/access.

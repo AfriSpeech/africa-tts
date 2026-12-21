@@ -74,6 +74,7 @@ def build_model(run_dir: Path, checkpoint: Path, cfg: float):
         merge(raw, nested(over))
     else:
         merge(raw, over)
+    raw["capitalize_first_letter"] = False
     raw["weights_path"] = str(checkpoint)
     tmp = run_dir / "listen_config.yaml"
     tmp.write_text(yaml.safe_dump(raw, sort_keys=False))

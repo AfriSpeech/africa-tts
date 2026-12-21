@@ -6,8 +6,10 @@ prompt (a random window elsewhere in the same file). Lines are sharded across
 ranks by line index.
 """
 
+import ctypes
 import logging
 import multiprocessing.queues
+import os
 import queue
 import signal
 from collections.abc import Iterator
@@ -41,6 +43,14 @@ def _feed_queue(
     loader_kwargs: dict[str, Any],
 ):
     _ignore_stop_signals()
+    # Workers ignore SIGTERM and are only reaped by the trainer's explicit close();
+    # when the trainer is hard-killed (OOM/SIGKILL) they leak forever. Ask the kernel
+    # to SIGKILL us the moment our parent thread dies.
+    if hasattr(os, "getppid"):
+        try:
+            ctypes.CDLL(None).prctl(1, 9)  # PR_SET_PDEATHSIG, SIGKILL
+        except Exception:
+            pass
     torch_mp.set_sharing_strategy("file_system")
     loader = DataLoader(tokenize=encoder_from_serialized(*serialized_tokenizer), **loader_kwargs)
     for batch in loader:
