@@ -8,6 +8,10 @@ voice, so all you need is text and a language code.
 🔊 [Samples](https://huggingface.co/spaces/AfriSpeech/africa-tts-samples) ·
 🤗 [Model](https://huggingface.co/AfriSpeech/africa-tts)
 
+**Fast variant:** [**Africa TTS Turbo**](https://huggingface.co/AfriSpeech/africa-tts-40m) — the faster 40M model in the same family, part of the Africa-TTS package and the default model in the Africa-TTS Server.
+
+**Licence:** free for non-commercial use under CC-BY-NC-4.0. Commercial use is unlimited and free — request the unlimited commercial licence at [afrispeech.org/access](https://afrispeech.org/access); it covers every Africa-TTS model, including Africa TTS Turbo, and is issued automatically.
+
 > An ongoing project: native-speaker feedback is what improves it most. See
 > [CONTRIBUTING.md](https://github.com/AfriSpeech/africa-tts/blob/main/CONTRIBUTING.md).
 
@@ -89,5 +93,10 @@ tts_gpu = AfricaTTS.load(device="cuda")                                 # PyTorc
 
 ## License
 
-Code: MIT ([LICENSE](https://github.com/AfriSpeech/africa-tts/blob/main/LICENSE)). Model and default voices: CC-BY-NC-4.0. espeak-ng (English) is
+Code: MIT ([LICENSE](https://github.com/AfriSpeech/africa-tts/blob/main/LICENSE)). Model and default voices: CC-BY-NC-4.0 for non-commercial use. espeak-ng (English) is
 GPL-3.0-or-later. Built by [AfriSpeech](https://huggingface.co/AfriSpeech).
+
+Commercial use is unlimited and free: request the unlimited commercial licence at
+[afrispeech.org/access](https://afrispeech.org/access). It covers every Africa-TTS model,
+including [Africa TTS Turbo](https://huggingface.co/AfriSpeech/africa-tts-40m), and is issued
+automatically by email.
