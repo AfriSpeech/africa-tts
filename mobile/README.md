@@ -1,5 +1,8 @@
 # Africa TTS on device (sherpa-onnx)
 
+For the full cross-platform guide (Linux, Windows, macOS, Raspberry Pi, other devices and the
+audio.cpp/C-API alternative), see [`../docs/OFFLINE.md`](../docs/OFFLINE.md).
+
 Africa TTS runs on phones and desktops through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)'s
 Pocket TTS backend. The model reads **IPA**, so text goes through a small C front end first:
 

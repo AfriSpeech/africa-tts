@@ -18,7 +18,7 @@ from pathlib import Path
 
 IPA = (DATA / "africa-tts/ipa")
 ROOTS = {  # absolute audio prefix -> folder name in the dataset
-    str(DATA / "afrispeech-jw/audio/") + "/": "audio/jw/",
+    str(DATA / "afrispeech-j2/audio/") + "/": "audio/j2/",
     str(DATA / "female-v2-tts/audio/") + "/": "audio/africa-female-speech-v2/",
     str(DATA / "ghana-english-tts/audio/") + "/": "audio/ghana-english/",
     str(DATA / "hifitts2/audio/hifitts2_audio/") + "/": "audio/hifitts2/",

@@ -35,7 +35,7 @@ from training.modules.builders import build_models  # noqa: E402
 
 REPO = "openlanguagedata/flores_plus"
 PREFER = {"twi": "twi_Latn_asan1239"}  # Asante Twi, like our Twi data
-LANGS_JW = ["fat", "gaa"]  # not in FLORES+: keep held-out JW sentences
+LANGS_J2 = ["fat", "gaa"]  # not in FLORES+: keep held-out validation sentences
 FIRST = ["twi", "fat", "gaa", "ewe", "hau", "yor", "ibo", "swh", "zul", "xho", "amh", "kin",
          "sna", "lin", "fon", "eng"]
 
@@ -65,7 +65,7 @@ def main() -> None:
             files.setdefault(f.split("/")[1].split("_")[0], f)
     files.update({g: f"devtest/{n}.jsonl" for g, n in PREFER.items()})
     langs = [g for g in valid if g in files and g != "eng"] + ["eng"]
-    langs = [g for g in FIRST if g in langs or g in LANGS_JW] + sorted(set(langs) - set(FIRST))
+    langs = [g for g in FIRST if g in langs or g in LANGS_J2] + sorted(set(langs) - set(FIRST))
     flores = {}
     for g in langs:
         if g in files:

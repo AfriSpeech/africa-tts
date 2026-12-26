@@ -28,7 +28,7 @@ MACRO = {"swa": "swh", "orm": "gaz", "ful": "fuv", "aka": "twi", "kon": "kng", "
 # MMS adapter codes that differ from the data's ISO code.
 MMS_ALIAS = {"twi": "aka", "swh": "swh", "swa": "swh"}
 SOURCES = [
-    str((DATA / "afrispeech-jw/manifests/*.jsonl")),
+    str((DATA / "afrispeech-j2/manifests/*.jsonl")),
     str((DATA / "female-v2-tts/manifests/*.jsonl")),
     str((DATA / "ghana-english-tts/manifests/*.jsonl")),
 ]

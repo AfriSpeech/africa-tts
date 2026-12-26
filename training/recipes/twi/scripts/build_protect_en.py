@@ -12,7 +12,7 @@ csv.field_size_limit(sys.maxsize)
 lines: list[str] = []
 for repo, fname in [
     ("AfriSpeech/africa-corpus", "english_cache.csv"),
-    ("AfriSpeech/african-corpus-jw", "english_cache.csv"),
+    ("AfriSpeech/african-corpus-j2", "english_cache.csv"),
 ]:
     path = hf_hub_download(repo, fname, repo_type="dataset")
     with open(path, newline="", encoding="utf-8") as f:

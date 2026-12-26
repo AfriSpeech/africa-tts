@@ -20,11 +20,11 @@ from transcribe import asr_lang
 def main() -> None:
     voices, out = Path(sys.argv[1]), Path(sys.argv[2])
     meta = json.loads((voices / "voices.json").read_text())
-    jw = [lg for lg, m in meta.items() if m.get("source") == "afrispeech"]
+    j2 = [lg for lg, m in meta.items() if m.get("source") == "afrispeech"]
     pipe = ASRInferencePipeline(model_card="omniASR_LLM_7B_v2")
-    res = {lg: {"text": m["text"], "from": "human"} for lg, m in meta.items() if lg not in jw}
-    known = [lg for lg in jw if asr_lang(lg, None)]
-    unknown = [lg for lg in jw if not asr_lang(lg, None)]
+    res = {lg: {"text": m["text"], "from": "human"} for lg, m in meta.items() if lg not in j2}
+    known = [lg for lg in j2 if asr_lang(lg, None)]
+    unknown = [lg for lg in j2 if not asr_lang(lg, None)]
 
     def load(lg):
         wav, sr = sf.read(voices / f"{lg}.wav", dtype="float32", always_2d=True)
@@ -38,7 +38,7 @@ def main() -> None:
         for lg, h in zip(unknown, pipe.transcribe([load(lg) for lg in unknown], batch_size=8)):
             res[lg] = {"text": h, "from": "asr"}
     out.write_text(json.dumps(res, indent=1, ensure_ascii=False))
-    for lg in jw:
+    for lg in j2:
         print(lg, repr(meta[lg]["text"][:40]), "->", repr(res[lg]["text"][:80]))
 
 

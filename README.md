@@ -10,7 +10,7 @@ voice, so all you need is text and a language code.
 
 **Fast variant:** [**Africa TTS Turbo**](https://huggingface.co/AfriSpeech/africa-tts-40m) — the faster 40M model in the same family, part of the Africa-TTS package and the default model in the Africa-TTS Server.
 
-**Licence:** free for non-commercial use under CC-BY-NC-4.0. Commercial use is unlimited and free under CC-BY-4.0 — request the unlimited commercial licence at [afrispeech.org/access](https://afrispeech.org/access); it covers every Africa-TTS model, including Africa TTS Turbo, and is issued automatically.
+**Licence:** free for non-commercial use under CC-BY-NC-4.0. Commercial use is unlimited and free under CC-BY-4.0 — request the unlimited commercial licence at [afrispeech.org/access](https://afrispeech.org/access); it covers every Africa-TTS model, including Africa TTS Turbo. Requests are reviewed by the AfriSpeech team; approved licences are provided by email.
 
 > An ongoing project: native-speaker feedback is what improves it most. See
 > [CONTRIBUTING.md](https://github.com/AfriSpeech/africa-tts/blob/main/CONTRIBUTING.md).
@@ -80,8 +80,9 @@ tts_gpu = AfricaTTS.load(device="cuda")                                 # PyTorc
 | | |
 |---|---|
 | **API server** | `africa-tts serve`: HTTP, WebSocket streaming, OpenAI-compatible; PyTorch CPU/GPU; Docker or Modal: [server/](https://github.com/AfriSpeech/africa-tts/tree/main/server) |
-| **On device** | sherpa-onnx bundles, C front end, Android wrapper: [mobile/](https://github.com/AfriSpeech/africa-tts/tree/main/mobile) |
-| **C++ / GGUF (audio.cpp)** | Standalone C++ inference without Python/PyTorch (uses quantized models with some audio quality degradation compared to unquantized PyTorch): [docs/AUDIO_CPP.md](docs/AUDIO_CPP.md) |
+| **On device / offline** | Default for offline in-process apps: `libaudiocpp` C API. Platform guide for Linux, Windows, macOS, Raspberry Pi/ARM64, Android and other devices: [docs/OFFLINE.md](docs/OFFLINE.md) |
+| **On device (sherpa-onnx)** | sherpa-onnx bundles, C front end, Android wrapper: [mobile/](https://github.com/AfriSpeech/africa-tts/tree/main/mobile) |
+| **C++ / GGUF (audio.cpp)** | Standalone C++/C inference without Python/PyTorch, CLI or in-process C API (uses quantized models with some audio quality degradation compared to unquantized PyTorch): [docs/AUDIO_CPP.md](docs/AUDIO_CPP.md) |
 | **Experimental languages** | 657 untrained languages, read through their closest trained one; help us test: [docs/EXPERIMENTAL_LANGUAGES.md](https://github.com/AfriSpeech/africa-tts/blob/main/docs/EXPERIMENTAL_LANGUAGES.md) |
 
 ## More
@@ -99,5 +100,6 @@ GPL-3.0-or-later. Built by [AfriSpeech](https://huggingface.co/AfriSpeech).
 Commercial use is unlimited and free under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/):
 request the unlimited commercial licence at
 [afrispeech.org/access](https://afrispeech.org/access). It covers every Africa-TTS model,
-including [Africa TTS Turbo](https://huggingface.co/AfriSpeech/africa-tts-40m), and is issued
-automatically by email. Give appropriate credit to AfriSpeech and link to the licence.
+including [Africa TTS Turbo](https://huggingface.co/AfriSpeech/africa-tts-40m). Requests are
+reviewed by the AfriSpeech team; approved licences are provided by email. Give appropriate
+credit to AfriSpeech and link to the licence.

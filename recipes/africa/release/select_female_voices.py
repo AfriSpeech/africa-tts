@@ -4,7 +4,7 @@ trained languages that dataset covers.
 best60 holds the 60 best clips per language (24 kHz, Demucs-cleaned, UTMOS-scored). Per language
 we take the highest-UTMOS clip of 3.5-6.5 s with no digit in its text (the prompts the model was
 trained with were at most 5-6 s), trim leading/trailing silence to 0.15 s, and write
-VOICES/<code>.wav, updating VOICES/voices.json. The replaced voice is kept as VOICES/jw/<code>.wav.
+VOICES/<code>.wav, updating VOICES/voices.json. The replaced voice is kept as VOICES/j2/<code>.wav.
 
 Usage: python select_female_voices.py VOICES_DIR
 """
@@ -45,7 +45,7 @@ def main() -> None:
     voices = Path(sys.argv[1])
     meta_path = voices / "voices.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    (voices / "jw").mkdir(exist_ok=True)
+    (voices / "j2").mkdir(exist_ok=True)
     configs = sorted({f.split("/")[0] for f in list_repo_files(REPO, repo_type="dataset") if "/" in f})
     done = []
     for cfg in configs:
@@ -67,8 +67,8 @@ def main() -> None:
             g = np.gcd(sr, 24000)
             a = resample_poly(a, 24000 // g, sr // g).astype(np.float32)
         a = trim(a, 24000)
-        if (voices / f"{code}.wav").exists() and not (voices / "jw" / f"{code}.wav").exists():
-            shutil.copy(voices / f"{code}.wav", voices / "jw" / f"{code}.wav")
+        if (voices / f"{code}.wav").exists() and not (voices / "j2" / f"{code}.wav").exists():
+            shutil.copy(voices / f"{code}.wav", voices / "j2" / f"{code}.wav")
         sf.write(voices / f"{code}.wav", a, 24000, subtype="PCM_16")
         meta[code] = {"language": meta[code]["language"], "source": "africa-female-speech-v2-best60",
                       "subset": cfg, "clip": r["id"], "duration": round(len(a) / 24000, 2),
