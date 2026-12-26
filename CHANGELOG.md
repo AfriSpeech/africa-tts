@@ -2,6 +2,15 @@
 
 All notable changes to the Africa-TTS inference frontend and tooling.
 
+## [0.6.2] — Offline deployment guide and refreshed lexicon
+
+- Added `docs/OFFLINE.md` covering offline, embedded and on-device deployment across
+  Python, the native `libaudiocpp` C API, `audiocpp_cli`, sherpa-onnx and the optional
+  Africa-TTS Server.
+- Rewrote `docs/AUDIO_CPP.md` with current CLI usage, prebuilt archives and a tested
+  in-process C API example.
+- Refreshed the bundled English code-switch lexicon.
+
 ## [0.6.1] — Codeswitch engine moved to africa-g2p 0.4.0
 
 - `africa_tts.frontend` now delegates code-switching to **africa-g2p 0.4.0**
